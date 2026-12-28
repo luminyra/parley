@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Local WebRTC media probe</title>
+<script type="module">
+import {joinVoice,ticketRefresher} from '/voice.js';
+// Two independent test browser processes, no microphone access or speaker output.
+try{
+ const cfg=await (await fetch(location.pathname+'/config')).json();
+ const ac=new AudioContext();await ac.resume();const dest=ac.createMediaStreamDestination(),osc=ac.createOscillator();osc.frequency.value=cfg.tone;osc.connect(dest);osc.start();
+ let analyser,source,player,socket,state,allowed;
+ // Only the test harness captures the actual signalling socket to interrupt it.
+ const WS=window.WebSocket;window.WebSocket=class extends WS {constructor(...args){super(...args);socket=this}};
+ const call=await joinVoice({url:cfg.url,token:cfg.token,stream:dest.stream,ice:cfg.ice,
+ refreshTicket:ticketRefresher(location.pathname+'/ticket'),onPermission:mic=>allowed=mic,onState:s=>state=s,
+ onTrack:stream=>{if(player){player.srcObject=null;player.remove();source.disconnect()}player=document.createElement("audio");player.autoplay=true;player.muted=true;player.srcObject=stream;document.body.append(player);player.play().catch(()=>{});source=ac.createMediaStreamSource(stream);analyser=ac.createAnalyser();analyser.fftSize=4096;source.connect(analyser);const mute=ac.createGain();mute.gain.value=0;analyser.connect(mute).connect(ac.destination)}});
+ const report=async result=>fetch(location.pathname+'/result',{method:'POST',body:JSON.stringify(result)});
+ async function audible(){
+ let hz=0,hits=0;for(let i=0;i<120&&hits<4;i++){await new Promise(r=>setTimeout(r,100));if(!analyser)continue;let bins=new Float32Array(analyser.frequencyBinCount);analyser.getFloatFrequencyData(bins);let peak=bins.indexOf(Math.max(...bins));hz=peak*ac.sampleRate/analyser.fftSize;hits=Math.abs(hz-cfg.expected)<20&&bins[peak]>-55?hits+1:0}
+ const stats=await call.pc.getStats();let kind='',codec='',packets=0;for(const x of stats.values()){if(x.type==='transport'){const pair=stats.get(x.selectedCandidatePairId);kind=stats.get(pair?.localCandidateId)?.candidateType??''}if(x.type==='inbound-rtp'&&x.kind==='audio'){packets=x.packetsReceived;codec=stats.get(x.codecId)?.mimeType??''}}
+ await report({hz,hits,kind,codec,packets,state,allowed});
+ }
+ await audible();
+ for(;;){const response=await fetch(location.pathname+'/command',{cache:'no-store'});if(!response.ok)break;
+ const cmd=await response.text();
+ if(cmd==='replay'){const old=await (await fetch(location.pathname+'/stale')).json();let replay;try{replay=await joinVoice({...old,stream:dest.stream,ice:cfg.ice,onTrack:()=>{}});await report({state:'accepted'})}catch{await report({state:'rejected'})}finally{replay?.close()}continue}
+ if(cmd==='audio'){await audible();continue}
+ if(cmd==='cut')socket.close();
+ // Ignore the browser permission hint deliberately; the server must still drop RTP.
+ if(cmd==='force-send')dest.stream.getAudioTracks()[0].enabled=true;
+ if(cmd==='mic-off')call.setMicrophone(false);
+ if(cmd==='mic-on')call.setMicrophone(true);
+ let packets=0;if(call.pc?.connectionState==='connected'){for(const v of (await call.pc.getStats()).values()){if(v.type==='inbound-rtp'&&v.kind==='audio')packets=v.packetsReceived}}
+ await report({state,allowed,enabled:dest.stream.getAudioTracks()[0].enabled,packets});
+ }
+}catch(err){await fetch(location.pathname+'/result',{method:'POST',body:JSON.stringify({error:String(err)})})}
+</script>
