@@ -1,15 +1,23 @@
 {
   "name": "@luminyra/parley-react",
-  "private": true,
   "version": "0.1.0",
-  "type": "module",
-  "packageManager": "pnpm@11.13.1",
-  "engines": {
-    "node": ">=22"
-  },
-  "files": [
-    "dist"
+  "description": "React voice call component for Parley two-party meetings, for the web and Electron",
+  "keywords": [
+    "parley",
+    "webrtc",
+    "voice",
+    "meeting",
+    "react",
+    "electron"
   ],
+  "homepage": "https://luminyra.dev/docs/parley/",
+  "bugs": "https://github.com/luminyra/parley/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luminyra/parley.git",
+    "directory": "clients/react"
+  },
+  "type": "module",
   "sideEffects": [
     "**/*.css"
   ],
@@ -22,22 +30,46 @@
       "types": "./dist/electron.d.ts",
       "default": "./dist/electron.js"
     },
-    "./styles.css": "./dist/styles.css"
+    "./styles.css": {
+      "types": "./dist/styles.css.d.ts",
+      "default": "./dist/styles.css"
+    },
+    "./package.json": "./package.json"
   },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "packageManager": "pnpm@11.13.1",
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "build": "vite build && tsc -p tsconfig.build.json && cp src/styles.css dist/styles.css",
+    "test:e2e": "pnpm build:demo && playwright test",
+    "test:package": "./e2e/package.sh",
+    "build": "vite build && tsc -p tsconfig.build.json && cp src/styles.css src/styles.css.d.ts dist/",
     "build:demo": "vite build -c vite.demo.config.ts",
     "demo": "pnpm build:demo && node demo/serve.ts",
-    "test:e2e": "pnpm build:demo && playwright test",
-    "demo:electron": "electron demo/electron/main.ts"
+    "demo:electron": "electron demo/electron/main.ts",
+    "prepack": "pnpm build",
+    "prepublishOnly": "pnpm typecheck && pnpm test"
   },
   "dependencies": {
     "lucide-react": "^1.96.0"
   },
   "peerDependencies": {
-    "react": ">=19"
+    "@types/react": "^19.0.0",
+    "electron": ">=30",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "electron": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

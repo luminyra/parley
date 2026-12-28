@@ -45,7 +45,8 @@ export interface JoinOptions {
 export const joinVoice = voice.joinVoice as (options: JoinOptions) => Promise<VoiceConnection>
 
 /** 向同源的业务接口 POST 领票，401/403/404/410 会变成对应的终态。 */
-export const ticketRefresher = voice.ticketRefresher as (
-  path: string,
-  credential?: string,
-) => TicketSource
+export function ticketRefresher(path: string, credential?: string): TicketSource {
+  // 服务端渲染时没有 location，也不会领票。
+  if (typeof location === 'undefined') return () => Promise.reject(Error('Browser only'))
+  return voice.ticketRefresher(path, credential)
+}

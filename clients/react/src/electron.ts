@@ -14,7 +14,7 @@ type Request = NonNullable<Parameters<Session['setPermissionRequestHandler']>[0]
 
 /** 自定义协议的 URL.origin 是 "null"，只能拼出来比。 */
 function same(url: string | undefined, origin: string) {
-  const parsed = url ? URL.parse(url) : null
+  const parsed = url && URL.canParse(url) ? new URL(url) : null
   return parsed !== null && `${parsed.protocol}//${parsed.host}` === origin
 }
 

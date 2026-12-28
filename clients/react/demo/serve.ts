@@ -12,7 +12,7 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 const PORT = Number(process.env.PORT ?? 7890)
 const ORIGIN = `http://127.0.0.1:${PORT}`
-const PARLEY = resolve(import.meta.dirname, '../../..')
+const PARLEY = process.env.PARLEY_ROOT ?? resolve(import.meta.dirname, '../../..')
 const PAGES = resolve(import.meta.dirname, '../demo-dist')
 
 const work = await mkdtemp(join(tmpdir(), 'parley-react-'))

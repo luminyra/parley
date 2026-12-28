@@ -73,7 +73,7 @@ export function assertTicket(ticket: TicketResponse): TicketResponse {
     if (ticket.state === 'waiting' || ticket.state === 'syncing') return ticket
     throw Error('Unknown admission state')
   }
-  const url = URL.parse(ticket.url)
+  const url = URL.canParse(ticket.url) ? new URL(ticket.url) : null
   if (
     ticket.protocol !== PROTOCOL ||
     !ticket.token ||

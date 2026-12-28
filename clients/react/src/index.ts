@@ -1,3 +1,5 @@
+'use client'
+
 export {
   type EndReason,
   type MicrophoneIssue,
