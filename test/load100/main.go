@@ -14,21 +14,19 @@ import (
 	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/livekit/protocol/livekit"
-	"github.com/livekit/protocol/logger"
-	sdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/google/uuid"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
+	"golang.org/x/net/websocket"
 )
 
 const n = 100
 const api = "http://127.0.0.1:8080"
-const ws = "ws://127.0.0.1:7880"
+const ws = "ws://127.0.0.1:7880/rtc/v2"
 
 var httpc = &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
@@ -60,21 +58,6 @@ func post(path, key string, body payload, status int) (payload, error) {
 	return out, nil
 }
 func val(p payload, k string) string { s, _ := p[k].(string); return s }
-func guest(base, key string, admit int) (payload, error) {
-	i, e := post(base+"/invitations", key, nil, 200)
-	if e != nil {
-		return nil, e
-	}
-	g, e := post("/v1/guest/redeem", val(i, "invitation"), payload{"displayName": "load guest"}, 200)
-	if e != nil {
-		return nil, e
-	}
-	a, e := post(base+"/guests/"+val(g, "guestId")+"/admit", key, nil, admit)
-	if e != nil || admit != 200 {
-		return a, e
-	}
-	return post("/v1/guest/ticket", val(g, "credential"), nil, 200)
-}
 func frames(path string) ([][]byte, error) {
 	b, e := os.ReadFile(path)
 	if e != nil {
@@ -115,87 +98,205 @@ func wants(client, pub int) bool {
 	return pub != omit
 }
 
-type counts struct{ bytes, pkts atomic.Uint64 }
+type counts struct{ bytes, pkts, gaps atomic.Uint64 }
+type message struct {
+	Type, ID, SDP, Reason string
+	Participants          []struct {
+		Identity string
+		Tracks   []struct{ ID, Source string }
+	}
+}
 type client struct {
-	room  *sdk.Room
-	flows [11]counts
-	join  time.Duration
+	socket  *websocket.Conn
+	answers chan message
+	tracks  [11]string
+	mu      sync.Mutex
+	flows   [11]counts
+	join    time.Duration
+	peers   []*webrtc.PeerConnection
 }
 
-func publish(ctx context.Context, r *sdk.Room, idx int, fs [][]byte, errs chan<- error) error {
-	t, e := sdk.NewLocalTrack(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90000})
+func report(errs chan<- error, e error) {
+	select {
+	case errs <- e:
+	default:
+	}
+}
+func (c *client) connect(ctx context.Context, token string, errs chan<- error) error {
+	conn, e := websocket.Dial(ws, "", "http://127.0.0.1:7880")
 	if e != nil {
 		return e
 	}
-	width, height := uint32(320), uint32(180)
-	if idx < 2 {
-		width, height = 1280, 720
-	}
-	_, e = r.LocalParticipant.PublishTrack(t, &sdk.TrackPublicationOptions{Name: strconv.Itoa(idx), Source: livekit.TrackSource_CAMERA, VideoWidth: int(width), VideoHeight: int(height)})
-	if e != nil {
+	c.socket = conn
+	c.answers = make(chan message, 1)
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	if e = websocket.JSON.Send(conn, payload{"type": "join", "token": token}); e != nil {
 		return e
 	}
+	var joined message
+	if e = websocket.JSON.Receive(conn, &joined); e != nil {
+		return e
+	}
+	if joined.Type != "joined" {
+		return errors.New("join rejected")
+	}
+	conn.SetDeadline(time.Time{})
 	go func() {
-		dt := time.Second / 15
-		timer := time.NewTicker(dt)
-		defer timer.Stop()
-		i := 0
+		for {
+			var m message
+			if e := websocket.JSON.Receive(conn, &m); e != nil {
+				if ctx.Err() == nil {
+					report(errs, e)
+				}
+				return
+			}
+			switch m.Type {
+			case "error", "leave":
+				report(errs, fmt.Errorf("%s: %s", m.Type, m.Reason))
+				return
+			case "answer":
+				select {
+				case c.answers <- m:
+				case <-ctx.Done():
+					return
+				}
+			case "state":
+				var tracks [11]string
+				for _, p := range m.Participants {
+					i, e := strconv.Atoi(p.Identity)
+					if e == nil && i >= 0 && i < len(tracks) {
+						for _, t := range p.Tracks {
+							if t.Source == "camera" {
+								tracks[i] = t.ID
+							}
+						}
+					}
+				}
+				c.mu.Lock()
+				c.tracks = tracks
+				c.mu.Unlock()
+			}
+		}
+	}()
+	go func() {
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-timer.C:
-				if e := t.WriteSample(media.Sample{Data: fs[i], Duration: dt}, nil); e != nil {
-					select {
-					case errs <- e:
-					default:
-					}
+			case <-t.C:
+				if e := websocket.JSON.Send(conn, payload{"type": "ping"}); e != nil {
 					return
 				}
-				i = (i + 1) % len(fs)
 			}
 		}
 	}()
 	return nil
 }
-func metrics() (map[string]float64, error) {
-	resp, e := httpc.Get("http://127.0.0.1:6789/metrics")
+func (c *client) media(ctx context.Context, api *webrtc.API, p int, track string, fs [][]byte, errs chan<- error) error {
+	pc, e := api.NewPeerConnection(webrtc.Configuration{})
 	if e != nil {
-		return nil, e
+		return e
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, errors.New("metrics unavailable")
-	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if e != nil {
-		return nil, e
-	}
-	m := map[string]float64{}
-	for _, l := range strings.Split(string(b), "\n") {
-		if strings.HasPrefix(l, "#") {
-			continue
-		}
-		f := strings.Fields(l)
-		if len(f) != 2 {
-			continue
-		}
-		v, e := strconv.ParseFloat(f[1], 64)
+	c.peers = append(c.peers, pc)
+	id := uuid.NewString()
+	msg := payload{"id": id}
+	var local *webrtc.TrackLocalStaticSample
+	if track == "" {
+		msg["type"] = "publish"
+		msg["source"] = "camera"
+		local, e = webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90000}, "camera", id)
 		if e != nil {
-			continue
+			return e
 		}
-		k := f[0]
-		if strings.Contains(k, `direction="outgoing"`) {
-			switch {
-			case strings.HasPrefix(k, "livekit_packet_total{") && strings.Contains(k, `transmission="initial"`):
-				m["packets"] += v
-			case strings.HasPrefix(k, "livekit_packet_loss_total{"):
-				m["lost"] += v
-			case strings.HasPrefix(k, "livekit_packet_loss_percent_count{"):
-				m["reports"] += v
-			case strings.HasPrefix(k, "livekit_packet_bytes{"):
-				m["bytes"] += v
+		_, e = pc.AddTransceiverFromTrack(local, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
+	} else {
+		msg["type"] = "subscribe"
+		msg["track"] = track
+		_, e = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly})
+		pc.OnTrack(func(in *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+			var last uint16
+			first := true
+			for {
+				pkt, _, e := in.ReadRTP()
+				if e != nil {
+					return
+				}
+				seq := pkt.SequenceNumber
+				delta := int16(seq - last)
+				if !first && delta > 1 {
+					c.flows[p].gaps.Add(uint64(delta - 1))
+				}
+				if first || delta > 0 {
+					last = seq
+					first = false
+				}
+				c.flows[p].pkts.Add(1)
+				c.flows[p].bytes.Add(uint64(len(pkt.Payload)))
 			}
+		})
+	}
+	if e != nil {
+		return e
+	}
+	offer, e := pc.CreateOffer(nil)
+	if e != nil {
+		return e
+	}
+	g := webrtc.GatheringCompletePromise(pc)
+	if e = pc.SetLocalDescription(offer); e != nil {
+		return e
+	}
+	select {
+	case <-g:
+	case <-time.After(10 * time.Second):
+		return errors.New("ICE timeout")
+	}
+	msg["sdp"] = pc.LocalDescription().SDP
+	if e = websocket.JSON.Send(c.socket, msg); e != nil {
+		return e
+	}
+	select {
+	case a := <-c.answers:
+		if a.ID != id {
+			return errors.New("wrong SDP answer")
+		}
+		if e = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: a.SDP}); e != nil {
+			return e
+		}
+	case <-time.After(12 * time.Second):
+		return errors.New("SDP timeout")
+	}
+	if local != nil {
+		go func() {
+			dt := time.Second / 15
+			t := time.NewTicker(dt)
+			defer t.Stop()
+			i := 0
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if e := local.WriteSample(media.Sample{Data: fs[i], Duration: dt}); e != nil {
+						report(errs, e)
+						return
+					}
+					i = (i + 1) % len(fs)
+				}
+			}
+		}()
+	}
+	return nil
+}
+func metrics(clients *[n]client) (map[string]float64, error) {
+	m := map[string]float64{}
+	for i := range clients {
+		for j := range clients[i].flows {
+			f := &clients[i].flows[j]
+			m["packets"] += float64(f.pkts.Load())
+			m["gaps"] += float64(f.gaps.Load())
 		}
 	}
 	stat, e := os.ReadFile("/bench-stats/cpu")
@@ -225,7 +326,7 @@ func run() error {
 			return e
 		}
 	}
-	m, e := post("/v1/backend/meetings", key, payload{"requestId": "benchmark", "title": "local media test", "ownerId": "host", "capacity": n}, 200)
+	m, e := post("/v1/backend/meetings", key, payload{"requestId": "benchmark", "title": "local media test", "ownerId": "0", "mediaKind": "video", "capacity": n}, 200)
 	if e != nil {
 		return e
 	}
@@ -233,83 +334,66 @@ func run() error {
 	defer post(base+"/end", key, nil, 200)
 	var clients [n]client
 	errs := make(chan error, 1)
-	var reconnects, disconnects atomic.Uint64
-	start := time.Now()
-	for first := 0; first < n; first += 4 {
-		var wg sync.WaitGroup
-		for i := first; i < min(n, first+4); i++ {
-			wg.Go(func() {
-				c := &clients[i]
-				now := time.Now()
-				var ticket payload
-				var e error
-				if i == 0 {
-					ticket, e = post(base+"/host-ticket", key, nil, 200)
-				} else {
-					ticket, e = guest(base, key, 200)
-				}
-				if e == nil && (val(ticket, "url") != ws || val(ticket, "token") == "") {
-					e = errors.New("invalid local ticket")
-				}
-				if e == nil {
-					cb := sdk.NewRoomCallback()
-					cb.OnReconnecting = func() { reconnects.Add(1) }
-					cb.OnDisconnected = func() { disconnects.Add(1) }
-					cb.OnTrackPublished = func(pub *sdk.RemoteTrackPublication, _ *sdk.RemoteParticipant) {
-						idx, e := strconv.Atoi(pub.Name())
-						if e == nil && wants(i, idx) {
-							if e = pub.SetSubscribed(true); e != nil {
-								select {
-								case errs <- e:
-								default:
-								}
-							}
-						}
-					}
-					cb.OnTrackSubscribed = func(tr *webrtc.TrackRemote, pub *sdk.RemoteTrackPublication, _ *sdk.RemoteParticipant) {
-						idx, e := strconv.Atoi(pub.Name())
-						if e != nil || !wants(i, idx) {
-							select {
-							case errs <- errors.New("unexpected track"):
-							default:
-							}
-							return
-						}
-						go func() {
-							for {
-								pkt, _, e := tr.ReadRTP()
-								if e != nil {
-									return
-								}
-								c.flows[idx].bytes.Add(uint64(len(pkt.Payload)))
-								c.flows[idx].pkts.Add(1)
-							}
-						}()
-					}
-					c.room, e = sdk.ConnectToRoomWithToken(ws, val(ticket, "token"), cb, sdk.WithAutoSubscribe(false), sdk.WithConnectTimeout(12*time.Second))
-				}
-				if e != nil {
-					select {
-					case errs <- fmt.Errorf("join %d: %w", i, e):
-					default:
-					}
-				}
-				c.join = time.Since(now)
-			})
-		}
-		wg.Wait()
-		select {
-		case e := <-errs:
-			return e
-		default:
-		}
+	engine := &webrtc.MediaEngine{}
+	if e = engine.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90000}, PayloadType: 96}, webrtc.RTPCodecTypeVideo); e != nil {
+		return e
 	}
-	extra, e := guest(base, key, 409)
+	var settings webrtc.SettingEngine
+	settings.SetIncludeLoopbackCandidate(true)
+	rtcAPI := webrtc.NewAPI(webrtc.WithMediaEngine(engine), webrtc.WithSettingEngine(settings))
+	defer func() {
+		cancel()
+		for i := range clients {
+			c := &clients[i]
+			if c.socket != nil {
+				c.socket.Close()
+			}
+			for _, pc := range c.peers {
+				pc.Close()
+			}
+		}
+	}()
+	start := time.Now()
+	batch := func(size int, fn func(int) error) error {
+		for first := 0; first < n; first += size {
+			var wg sync.WaitGroup
+			for i := first; i < min(n, first+size); i++ {
+				wg.Go(func() {
+					if e := fn(i); e != nil {
+						report(errs, fmt.Errorf("client %d: %w", i, e))
+					}
+				})
+			}
+			wg.Wait()
+			select {
+			case e := <-errs:
+				return e
+			default:
+			}
+		}
+		return nil
+	}
+	if e = batch(4, func(i int) error {
+		now := time.Now()
+		t, e := post(base+"/member-ticket", key, payload{"userId": strconv.Itoa(i)}, 200)
+		if e != nil {
+			return e
+		}
+		if val(t, "url") != ws || val(t, "protocol") != "parley-rtc.v2" {
+			return errors.New("unexpected ticket")
+		}
+		e = clients[i].connect(ctx, val(t, "token"), errs)
+		clients[i].join = time.Since(now)
+		return e
+	}); e != nil {
+		return e
+	}
+	extra, e := post(base+"/member-ticket", key, payload{"userId": "overflow"}, 409)
 	if e != nil {
 		return e
 	}
 	if val(extra, "code") != "PARLEY_FULL" {
-		return errors.New("unexpected 101st admission result")
+		return errors.New("unexpected capacity result")
 	}
 	lat := make([]time.Duration, n)
 	for i := range clients {
@@ -322,9 +406,35 @@ func run() error {
 		if i < 2 {
 			size = 0
 		}
-		if e := publish(ctx, clients[i].room, i, fs[size], errs); e != nil {
+		if e := clients[i].media(ctx, rtcAPI, i, "", fs[size], errs); e != nil {
 			return e
 		}
+	}
+	var tracks [11]string
+	until := time.Now().Add(15 * time.Second)
+	for {
+		clients[0].mu.Lock()
+		tracks = clients[0].tracks
+		clients[0].mu.Unlock()
+		if !slices.Contains(tracks[:], "") {
+			break
+		}
+		if time.Now().After(until) {
+			return errors.New("missing camera tracks")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if e = batch(12, func(i int) error {
+		for p, id := range tracks {
+			if wants(i, p) {
+				if e := clients[i].media(ctx, rtcAPI, p, id, nil, errs); e != nil {
+					return e
+				}
+			}
+		}
+		return nil
+	}); e != nil {
+		return e
 	}
 	snap := func() (snap [n][11]uint64) {
 		for i := range clients {
@@ -361,7 +471,7 @@ func run() error {
 	if active != n*9 {
 		return errors.New("incomplete media fanout; no steady-state result")
 	}
-	before, e := metrics()
+	before, e := metrics(&clients)
 	if e != nil {
 		return e
 	}
@@ -391,7 +501,7 @@ func run() error {
 		}
 	}
 	dt := time.Since(t0).Seconds()
-	after, e := metrics()
+	after, e := metrics(&clients)
 	if e != nil {
 		return e
 	}
@@ -399,28 +509,30 @@ func run() error {
 	for k, v := range after {
 		deltas[k] = v - before[k]
 	}
-	if deltas["reports"] <= 0 || deltas["packets"] <= 0 || deltas["lost"] < 0 {
+	if deltas["packets"] <= 0 || deltas["gaps"] < 0 {
 		return errors.New("missing loss telemetry or counters reset")
 	}
-	loss := 100 * deltas["lost"] / deltas["packets"]
+	loss := 100 * deltas["gaps"] / (deltas["packets"] + deltas["gaps"])
 	cpu := deltas["cpu_seconds"] / dt
 	mbps := float64(total) * 8 / dt / 1e6
 	connected := 0
 	for i := range clients {
-		if clients[i].room.ConnectionState() == sdk.ConnectionStateConnected {
+		healthy := true
+		for _, pc := range clients[i].peers {
+			healthy = healthy && pc.ConnectionState() == webrtc.PeerConnectionStateConnected
+		}
+		if healthy {
 			connected++
 		}
 	}
-	emit(payload{"phase": "steady", "seconds": dt, "connected": connected, "min_active_tracks_per_window": low, "received_payload_mbps": mbps, "sfu_cpu_cores": cpu, "sfu_cpu_pct_of_2_cores": 50 * cpu, "reconnects": reconnects.Load(), "disconnects": disconnects.Load(), "outgoing_loss_pct": loss, "outgoing_rtp_mbps": deltas["bytes"] * 8 / dt / 1e6, "server_metric_deltas": deltas})
+	emit(payload{"phase": "steady", "seconds": dt, "connected": connected, "min_active_tracks_per_window": low, "received_payload_mbps": mbps, "sfu_cpu_cores": cpu, "sfu_cpu_pct_of_2_cores": 50 * cpu, "receiver_sequence_gap_pct": loss, "counter_deltas": deltas})
 	cancel()
-	if connected != n || reconnects.Load()+disconnects.Load() > 0 || mbps < 243 || math.IsNaN(cpu) || cpu <= 0 || cpu >= 1 || loss >= 0.5 {
-		return errors.New("baseline failed: population, delivery (>=90% of 270 Mbps), or SFU CPU (<50% of 2 cores) or outgoing packet loss (<0.5%)")
+	if connected != n || mbps < 243 || math.IsNaN(cpu) || cpu <= 0 || cpu >= 1 || loss >= 0.5 {
+		return errors.New("baseline failed: population, delivery (>=90% of 270 Mbps), or SFU CPU (<50% of 2 cores) or receiver sequence gaps (<0.5%)")
 	}
 	return nil
 }
 func main() {
-	logger.InitFromConfig(&logger.Config{Level: "error"}, "load100")
-	sdk.SetLogger(logger.GetLogger())
 	if e := run(); e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
