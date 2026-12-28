@@ -7,7 +7,7 @@ plugins {
     `maven-publish`
 }
 
-description = "Parley 双人语音的领票、信令和通话状态机（Kotlin Multiplatform）"
+description = "Parley 原生会议的领票、信令与双人语音状态机（Kotlin Multiplatform）"
 
 kotlin {
     compilerOptions { allWarningsAsErrors = true }

@@ -177,7 +177,8 @@ class InteropTest {
         check(adb("reverse", "tcp:${backend.port}", "tcp:${backend.port}").start().waitFor() == 0)
         val device = async(Dispatchers.IO) {
             val process = adb(
-                "shell", "am", "instrument", "-w", "-e", "tickets", "http://127.0.0.1:${backend.port}/guest",
+                "shell", "am", "instrument", "-w", "-e", "class", "dev.luminyra.parley.voice.DeviceTest",
+                "-e", "tickets", "http://127.0.0.1:${backend.port}/guest",
                 "dev.luminyra.parley.voice.test/androidx.test.runner.AndroidJUnitRunner",
             ).start()
             process.inputStream.bufferedReader().readText()
@@ -192,6 +193,8 @@ class InteropTest {
         }
         step {
             until("主持人连上") { host.state.phase == Phase.Connected }
+            until("安卓进入大厅", 60) { "lobby" in backend.steps || device.isCompleted }
+            if (device.isCompleted) throw AssertionError(device.await())
             until("安卓静音加入并听到主持人", 40) { "listening" in backend.steps }
             delay(1000)
             assertEquals(0, host.meter.hits, "静音加入却发出了声音")

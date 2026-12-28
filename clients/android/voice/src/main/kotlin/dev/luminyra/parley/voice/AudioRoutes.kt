@@ -47,6 +47,7 @@ internal class SystemAudioRoutes(context: Context) : AudioRoutes {
 
     private var preferred: Route? = null
     private var focus: AudioFocusRequest? = null
+    private var devicesRegistered = false
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = refresh()
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = refresh()
@@ -70,6 +71,7 @@ internal class SystemAudioRoutes(context: Context) : AudioRoutes {
         audio.requestAudioFocus(request)
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         audio.registerAudioDeviceCallback(devices, main)
+        devicesRegistered = true
         refresh()
     }
 
@@ -82,10 +84,13 @@ internal class SystemAudioRoutes(context: Context) : AudioRoutes {
         val request = focus ?: return
         focus = null
         preferred = null
-        audio.unregisterAudioDeviceCallback(devices)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.clearCommunicationDevice() else useLegacy(null)
-        audio.mode = AudioManager.MODE_NORMAL
-        audio.abandonAudioFocusRequest(request)
+        if (devicesRegistered) releaseResource("音频设备监听") { audio.unregisterAudioDeviceCallback(devices) }
+        devicesRegistered = false
+        releaseResource("音频路由") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.clearCommunicationDevice() else useLegacy(null)
+        }
+        releaseResource("通信模式") { audio.mode = AudioManager.MODE_NORMAL }
+        releaseResource("音频焦点") { audio.abandonAudioFocusRequest(request) }
         mutable.value = RouteState()
     }
 

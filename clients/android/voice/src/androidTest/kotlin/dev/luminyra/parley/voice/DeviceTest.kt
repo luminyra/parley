@@ -73,11 +73,14 @@ class DeviceTest {
             connection.disconnect()
         }
 
+        report("started")
         show()
         until("大厅") { rule.onAllNodes(hasTestTag("join")).fetchSemanticsNodes().isNotEmpty() }
+        report("lobby")
         assertEquals("加入前不能采集", 0, recording())
         rule.onNodeWithTag("join-muted").performClick()
         until("连上") { shows("已连接") }
+        report("connected")
         hear("静音加入也能听")
         assertEquals("静音加入不能采集", 0, recording())
         report("listening")

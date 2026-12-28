@@ -34,4 +34,7 @@
     <string name="parley_route_wired">耳机</string>
     <string name="parley_route_earpiece">听筒</string>
     <string name="parley_route_speaker">扬声器</string>
+    <string name="parley_share_channel">会议屏幕共享</string>
+    <string name="parley_sharing">正在向会议共享屏幕</string>
+    <string name="parley_stop_sharing">停止共享</string>
 </resources>

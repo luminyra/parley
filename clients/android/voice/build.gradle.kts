@@ -6,7 +6,7 @@ plugins {
     `maven-publish`
 }
 
-description = "Parley 双人语音的安卓媒体和 Compose 会议界面"
+description = "Parley 安卓多人媒体 SDK 与双人语音 Compose 界面"
 
 android {
     namespace = "dev.luminyra.parley.voice"

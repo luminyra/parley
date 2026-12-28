@@ -71,7 +71,7 @@ class HttpTicketSource(
 }
 
 @Serializable
-private class TicketBody(
+internal class TicketBody(
     val state: String? = null,
     val protocol: String? = null,
     val url: String = "",
@@ -79,7 +79,7 @@ private class TicketBody(
 )
 
 /** 明文只允许连本机（调试时 adb reverse 转发）。 */
-private fun isSafe(url: String, secure: String, plain: String): Boolean {
+internal fun isSafe(url: String, secure: String, plain: String): Boolean {
     if ("://" !in url) return false // Url("") 会当成 http://localhost。
     val parsed = runCatching { Url(url) }.getOrNull() ?: return false
     return when (parsed.protocol.name) {
