@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parley 语音</string>
+    <string name="demo_meeting">双人语音会议</string>
+    <string name="demo_url">领票地址</string>
+    <string name="demo_credential">访客凭证（不会保存）</string>
+    <string name="demo_next">下一步</string>
+    <string name="demo_invalid">地址须为 HTTPS（本机可用 HTTP），凭证不能是应用密钥</string>
+</resources>

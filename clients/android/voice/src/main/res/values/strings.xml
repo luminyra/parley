@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="parley_join">开麦加入</string>
+    <string name="parley_join_muted">静音加入</string>
+    <string name="parley_rejoin">重新加入</string>
+    <string name="parley_leave">离开</string>
+    <string name="parley_close">关闭</string>
+    <string name="parley_mic_open">打开我的麦克风</string>
+    <string name="parley_mic_close">关闭我的麦克风</string>
+    <string name="parley_lobby">加入后才会使用麦克风</string>
+    <string name="parley_backgrounded">应用退到后台，通话已断开</string>
+    <string name="parley_permission">没有麦克风权限，只能听。可在系统设置中允许</string>
+    <string name="parley_mic_failed">麦克风打不开，可能正被其他应用使用。可以再试一次</string>
+    <string name="parley_joining">正在加入…</string>
+    <string name="parley_waiting">等待主持人同意…</string>
+    <string name="parley_connecting">正在连接…</string>
+    <string name="parley_connected">已连接</string>
+    <string name="parley_reconnecting">网络中断，正在重新连接…</string>
+    <string name="parley_end_closed">通话已结束</string>
+    <string name="parley_end_removed">你已被移出会议</string>
+    <string name="parley_end_ended">会议已结束</string>
+    <string name="parley_end_replaced">已在另一台设备上加入</string>
+    <string name="parley_end_waiting">席位已收回，需要主持人重新同意</string>
+    <string name="parley_end_unauthorized">身份已失效，请重新登录</string>
+    <string name="parley_end_disconnected">网络连接失败</string>
+    <string name="parley_peer">对方</string>
+    <string name="parley_peer_heard">正在收到音频</string>
+    <string name="parley_peer_quiet">没有收到音频</string>
+    <string name="parley_me">我</string>
+    <string name="parley_me_on">麦克风已打开</string>
+    <string name="parley_me_off">麦克风已关闭</string>
+    <string name="parley_me_muted">主持人已禁麦</string>
+    <string name="parley_route_bluetooth">蓝牙</string>
+    <string name="parley_route_wired">耳机</string>
+    <string name="parley_route_earpiece">听筒</string>
+    <string name="parley_route_speaker">扬声器</string>
+</resources>
