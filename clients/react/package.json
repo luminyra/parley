@@ -1,7 +1,7 @@
 {
   "name": "@luminyra/parley-react",
   "version": "0.1.0",
-  "description": "React voice call component for Parley two-party meetings, for the web and Electron",
+  "description": "Native Parley voice and multiparty video meeting components for React and Electron",
   "keywords": [
     "parley",
     "webrtc",

@@ -71,7 +71,7 @@ const people = new Map<string, Person>()
 async function main() {
   const go = { cwd: PARLEY, env: { ...process.env, GOWORK: 'off', CGO_ENABLED: '0' } }
   await Promise.all([
-    run('go', ['build', '-tags', 'parley_native', '-o', `${work}/parley`, './cmd/parley'], go),
+    run('go', ['build', '-o', `${work}/parley`, './cmd/parley'], go),
     run('go', ['build', '-o', `${work}/parley-rtc`, './cmd/parley-rtc'], go),
   ])
   const password = randomBytes(24).toString('hex')
@@ -90,7 +90,6 @@ async function main() {
   const [api, rtc, admin] = await Promise.all([freePort(), freePort(), freePort()])
   const env = {
     ...process.env,
-    PARLEY_MEDIA: 'native',
     PARLEY_DATABASE_URL: `postgres://postgres:${password}@${address}/postgres?sslmode=disable`,
     PARLEY_RTC_KEY: randomBytes(32).toString('hex'),
     PARLEY_LISTEN: `127.0.0.1:${api}`,

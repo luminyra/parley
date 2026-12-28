@@ -246,7 +246,7 @@ test('结束会议要确认，失败可重试，成功后等节点通知', async
 
 test('只接受 parley-rtc.v1 和安全的信令地址', () => {
   const bad = (patch: object) => () => assertTicket({ ...ticket(), ...patch } as TicketResponse)
-  expect(bad({ protocol: 'livekit' })).toThrow()
+  expect(bad({ protocol: 'unknown' })).toThrow()
   expect(bad({ url: 'ws://rtc.test/rtc/v1' })).toThrow()
   expect(bad({ url: 'wss://rtc.test/rtc/v1?token=x' })).toThrow()
   expect(bad({ token: '' })).toThrow()

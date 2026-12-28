@@ -4,3 +4,5 @@ demo-dist/
 test-results/
 *.tsbuildinfo
 *.tgz
+
+.vitest/
