@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -73,19 +74,37 @@ func run() error {
 		addr = "127.0.0.1:8080"
 	}
 	server := http.Server{Addr: addr, Handler: mux, ReadTimeout: 10 * time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16384}
+	httpListener, e := net.Listen("tcp", addr)
+	if e != nil {
+		return e
+	}
+	defer httpListener.Close()
+	rpc, rl, e := backendListener(s, os.Getenv("PARLEY_GRPC_LISTEN"), os.Getenv("PARLEY_GRPC_TLS_CERT"), os.Getenv("PARLEY_GRPC_TLS_KEY"))
+	if e != nil {
+		return e
+	}
 	done := make(chan struct{})
 	go func() { defer close(done); s.Worker(ctx) }()
-	go func() {
-		<-ctx.Done()
-		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		server.Shutdown(c)
-	}()
-	e = server.ListenAndServe()
-	stop()
-	<-done
-	if errors.Is(e, http.ErrServerClosed) {
-		return nil
+	served := make(chan error, 2)
+	go func() { served <- server.Serve(httpListener) }()
+	if rpc != nil {
+		go func() { served <- rpc.Serve(rl) }()
 	}
+	select {
+	case <-ctx.Done():
+	case e = <-served:
+	}
+	stop()
+	drain, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if rpc != nil {
+		timer := time.AfterFunc(5*time.Second, rpc.Stop)
+		rpc.GracefulStop()
+		timer.Stop()
+	}
+	if err := server.Shutdown(drain); err != nil {
+		_ = server.Close()
+	}
+	<-done
 	return e
 }

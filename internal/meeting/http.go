@@ -89,15 +89,7 @@ type tenantEndpoint func(*http.Request, string) (any, error)
 
 func (s Service) tenant(f tenantEndpoint) endpoint {
 	return func(r *http.Request) (any, error) {
-		k, e := bearer(r, "parley_sk_")
-		if e != nil {
-			return nil, e
-		}
-		var app string
-		e = s.DB.QueryRow(r.Context(), `SELECT id FROM parley_apps WHERE key_hash=$1`, hash(k)).Scan(&app)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return nil, unauthorized
-		}
+		app, e := s.authenticateBackend(r.Context(), r.Header.Values("Authorization"))
 		if e != nil {
 			return nil, e
 		}
@@ -120,7 +112,9 @@ func (s Service) action(fn action) endpoint {
 func (s Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /v1/backend/usage", serve(s.tenant(s.usage)))
+	mux.HandleFunc("GET /v1/backend/usage", serve(s.tenant(func(r *http.Request, app string) (any, error) {
+		return s.dailyUsage(r.Context(), app, r.URL.Query().Get("day"))
+	})))
 	mux.HandleFunc("POST /v1/backend/meetings", serve(s.tenant(func(r *http.Request, app string) (any, error) {
 		var in Create
 		if e := body(r, &in); e != nil {
@@ -130,91 +124,25 @@ func (s Service) Handler() http.Handler {
 	})))
 	const base = "/v1/backend/sessions/{sid}"
 	mux.HandleFunc("POST "+base+"/host-ticket", serve(s.action(func(r *http.Request, tx pgx.Tx, ss Session) (any, error) {
-		if ss.Closed {
-			return nil, closed
-		}
-		return s.issue(r.Context(), tx, ss, "u-"+ss.Owner, ss.Owner, "host", false)
+		return s.hostTicket(r.Context(), tx, ss)
 	})))
-	mux.HandleFunc("POST "+base+"/invitations", serve(s.action(invite)))
-	mux.HandleFunc("GET "+base+"/guests", serve(s.action(guests)))
-	mux.HandleFunc("POST "+base+"/guests/{gid}/{decision}", serve(s.action(decide)))
+	mux.HandleFunc("POST "+base+"/invitations", serve(s.action(func(r *http.Request, tx pgx.Tx, ss Session) (any, error) { return invite(r.Context(), tx, ss) })))
+	mux.HandleFunc("GET "+base+"/guests", serve(s.action(func(r *http.Request, tx pgx.Tx, ss Session) (any, error) {
+		list, e := guests(r.Context(), tx, ss)
+		return map[string]any{"guests": list}, e
+	})))
+	mux.HandleFunc("POST "+base+"/guests/{gid}/{decision}", serve(s.action(func(r *http.Request, tx pgx.Tx, ss Session) (any, error) {
+		return decide(r.Context(), tx, ss, r.PathValue("gid"), r.PathValue("decision"))
+	})))
 	mux.HandleFunc("POST "+base+"/microphone-policy", serve(s.action(microphonePolicy)))
 	mux.HandleFunc("POST "+base+"/end", serve(s.action(func(r *http.Request, tx pgx.Tx, ss Session) (any, error) {
-		_, e := tx.Exec(r.Context(), `UPDATE parley_sessions SET ended_at=coalesce(ended_at,now()) WHERE id=$1`, ss.ID)
+		e := endSession(r.Context(), tx, ss)
 		return map[string]bool{"ended": true}, e
 	})))
 	mux.HandleFunc("POST /v1/guest/redeem", serve(s.redeem))
 	mux.HandleFunc("POST /v1/guest/ticket", serve(s.guestTicket))
 	mux.HandleFunc("POST /v1/guest/leave", serve(s.leave))
 	return mux
-}
-func invite(r *http.Request, tx pgx.Tx, s Session) (any, error) {
-	if s.Closed {
-		return nil, closed
-	}
-	var n int
-	ctx := r.Context()
-	if e := tx.QueryRow(ctx, `SELECT count(*) FROM parley_guests WHERE session_id=$1`, s.ID).Scan(&n); e != nil {
-		return nil, e
-	}
-	if n >= 500 {
-		return nil, quota
-	}
-	k := secret("parley_inv_")
-	var id string
-	var exp time.Time
-	e := tx.QueryRow(ctx, `INSERT INTO parley_guests(id,session_id,invitation,state) VALUES(gen_random_uuid(),$1,$2,'invited') RETURNING id::text,invite_until`, s.ID, hash(k)).Scan(&id, &exp)
-	return map[string]any{"guestId": id, "invitation": k, "expiresAt": exp}, e
-}
-func guests(r *http.Request, tx pgx.Tx, s Session) (any, error) {
-	rows, e := tx.Query(r.Context(), `SELECT id::text,name,state,muted,apply_after IS NOT NULL FROM parley_guests WHERE session_id=$1 ORDER BY id`, s.ID)
-	if e != nil {
-		return nil, e
-	}
-	list, e := pgx.CollectRows(rows, pgx.RowToStructByPos[Guest])
-	return map[string]any{"guests": list}, e
-}
-func decide(r *http.Request, tx pgx.Tx, s Session) (any, error) {
-	if s.Closed {
-		return nil, closed
-	}
-	ctx := r.Context()
-	id, e := uuid.Parse(r.PathValue("gid"))
-	if e != nil {
-		return nil, missing
-	}
-	state := "admitted"
-	switch r.PathValue("decision") {
-	case "remove", "mute", "unmute":
-		return moderate(ctx, tx, s.ID, id.String(), r.PathValue("decision"))
-	case "admit":
-	case "deny":
-		state = "denied"
-	default:
-		return nil, missing
-	}
-	var old string
-	if e := tx.QueryRow(ctx, `SELECT state FROM parley_guests WHERE id=$1 AND session_id=$2`, id.String(), s.ID).Scan(&old); e != nil {
-		return nil, e
-	}
-	if old != state {
-		if old != "waiting" {
-			return nil, conflict
-		}
-		if state == "admitted" {
-			var n int
-			if e := tx.QueryRow(ctx, `SELECT count(*) FROM parley_guests WHERE session_id=$1 AND state IN ('admitted','removing','releasing')`, s.ID).Scan(&n); e != nil {
-				return nil, e
-			}
-			if n+1 >= s.Capacity {
-				return nil, full
-			}
-		}
-		if _, e := tx.Exec(ctx, `UPDATE parley_guests SET state=$2,absent_since=now() WHERE id=$1`, id.String(), state); e != nil {
-			return nil, e
-		}
-	}
-	return map[string]string{"state": state}, nil
 }
 func (s Service) redeem(r *http.Request) (any, error) {
 	k, e := bearer(r, "parley_inv_")

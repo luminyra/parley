@@ -3,7 +3,6 @@ package meeting
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 
@@ -63,14 +62,14 @@ func (s Service) Observe(ctx context.Context, p media.Presence) error {
 }
 
 // This is operational usage, not a billing source: a lost webhook needs reconciliation.
-func (s Service) usage(r *http.Request, app string) (any, error) {
-	day, e := time.Parse(time.DateOnly, r.URL.Query().Get("day"))
+func (s Service) dailyUsage(ctx context.Context, app, date string) (*dailyUsage, error) {
+	day, e := time.Parse(time.DateOnly, date)
 	if e != nil || day.Year() < 2000 || day.Year() > 9998 {
 		return nil, invalid
 	}
 	next := day.AddDate(0, 0, 1)
 	var started, conns, seconds int64
-	e = s.DB.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM parley_sessions WHERE app_id=$1 AND created_at>=$2 AND created_at<$3),count(*),coalesce(floor(sum(extract(epoch from (LEAST(finish,$3)-GREATEST(joined_at,$2))))),0)::bigint FROM
+	e = s.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM parley_sessions WHERE app_id=$1 AND created_at>=$2 AND created_at<$3),count(*),coalesce(floor(sum(extract(epoch from (LEAST(finish,$3)-GREATEST(joined_at,$2))))),0)::bigint FROM
  (SELECT p.joined_at,LEAST(p.left_at,s.ended_at,s.expires_at,now()) AS finish FROM parley_presences p JOIN parley_sessions s ON p.session_id=s.id WHERE s.app_id=$1 AND s.created_at<$3 AND s.expires_at>$2) spans WHERE joined_at<$3 AND finish>$2 AND finish>joined_at`, app, day, next).Scan(&started, &conns, &seconds)
-	return map[string]any{"day": day.Format(time.DateOnly), "sessionsCreated": started, "observedConnections": conns, "observedParticipantSeconds": seconds}, e
+	return &dailyUsage{date, started, conns, seconds}, e
 }

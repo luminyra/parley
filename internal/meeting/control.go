@@ -10,7 +10,7 @@ import (
 	"github.com/luminyra/parley/internal/media"
 )
 
-func (s Service) issue(ctx context.Context, tx pgx.Tx, ss Session, id, name, role string, muted bool) (any, error) {
+func (s Service) issue(ctx context.Context, tx pgx.Tx, ss Session, id, name, role string, muted bool) (*media.Ticket, error) {
 	out, e := s.Media.Issue(ctx, media.Join{SessionID: ss.ID, Capacity: ss.Capacity, Identity: id, Name: name, Role: role, Microphone: !muted, ScreenShare: role == "host"})
 	if errors.Is(e, media.ErrUnavailable) {
 		return nil, unavailable
@@ -19,12 +19,12 @@ func (s Service) issue(ctx context.Context, tx pgx.Tx, ss Session, id, name, rol
 		return nil, e
 	}
 	_, e = tx.Exec(ctx, `UPDATE parley_sessions SET media_started=true,missing_since=NULL WHERE id=$1`, ss.ID)
-	return out, e
+	return &out, e
 }
 
 // All guest transitions take the session lock (also used for the capacity check).
 // apply_after is a durable, coalescing job, not evidence that the SFU has acted.
-func moderate(ctx context.Context, tx pgx.Tx, sid, gid, cmd string) (any, error) {
+func moderate(ctx context.Context, tx pgx.Tx, sid, gid, cmd string) (*guestControl, error) {
 	var state string
 	var muted, pending bool
 	if e := tx.QueryRow(ctx, `SELECT state,muted,apply_after IS NOT NULL FROM parley_guests WHERE session_id=$1 AND id=$2`, sid, gid).Scan(&state, &muted, &pending); e != nil {
@@ -59,7 +59,7 @@ func moderate(ctx context.Context, tx pgx.Tx, sid, gid, cmd string) (any, error)
 		return nil, invalid
 	}
 	_, e := tx.Exec(ctx, `UPDATE parley_guests SET state=$2, muted=$3,apply_after=CASE WHEN $4 THEN now() ELSE NULL END WHERE id=$1`, gid, state, muted, pending)
-	return map[string]any{"state": state, "muted": muted, "mediaPending": pending}, e
+	return &guestControl{State: state, Muted: &muted, Pending: &pending}, e
 }
 func (s Service) leave(r *http.Request) (out any, err error) {
 	k, e := bearer(r, "parley_guest_")
@@ -126,13 +126,5 @@ func microphonePolicy(r *http.Request, tx pgx.Tx, s Session) (any, error) {
 	if e := body(r, &in); e != nil || in.Muted == nil {
 		return nil, invalid
 	}
-	if s.AllMuted != *in.Muted {
-		if _, e := tx.Exec(r.Context(), `UPDATE parley_sessions SET all_muted=$2 WHERE id=$1`, s.ID, *in.Muted); e != nil {
-			return nil, e
-		}
-		if _, e := tx.Exec(r.Context(), `UPDATE parley_guests SET apply_after=now() WHERE session_id=$1 AND state='admitted'`, s.ID); e != nil {
-			return nil, e
-		}
-	}
-	return map[string]bool{"allMuted": *in.Muted}, nil
+	return map[string]bool{"allMuted": *in.Muted}, setMicrophone(r.Context(), tx, s, *in.Muted)
 }
