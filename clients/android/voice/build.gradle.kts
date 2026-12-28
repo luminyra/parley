@@ -3,7 +3,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
+    `maven-publish`
 }
+
+description = "Parley 双人语音的安卓媒体和 Compose 会议界面"
 
 android {
     namespace = "dev.luminyra.parley.voice"
@@ -19,6 +22,7 @@ android {
     }
     buildFeatures.compose = true
     lint { warningsAsErrors = true }
+    publishing { singleVariant("release") { withSourcesJar() } }
     testOptions.unitTests.isIncludeAndroidResources = true
     sourceSets.getByName("androidTest").kotlin.directories.add(rootDir.resolve("shared-test").path)
 }
@@ -28,10 +32,16 @@ kotlin.compilerOptions {
     allWarningsAsErrors = true
 }
 
+publishing.publications.register<MavenPublication>("release") {
+    afterEvaluate { from(components["release"]) }
+}
+
 dependencies {
     api(project(":core"))
     api(libs.webrtc.android)
-    implementation(platform(libs.compose.bom))
+    // VoiceMeeting 是公开的 @Composable，接入方编译时就要用到运行时；版本由 BOM 定，所以 BOM 也要传出去。
+    api(platform(libs.compose.bom))
+    api(libs.compose.runtime)
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)

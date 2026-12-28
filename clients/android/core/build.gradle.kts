@@ -4,7 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.android.kmp.library)
+    `maven-publish`
 }
+
+description = "Parley 双人语音的领票、信令和通话状态机（Kotlin Multiplatform）"
 
 kotlin {
     compilerOptions { allWarningsAsErrors = true }
