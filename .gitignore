@@ -12,3 +12,5 @@ bin/
 /parley-rtc
 coverage.out
 docs/load100/soak-*.jsonl
+/.build/
+/.swiftpm/

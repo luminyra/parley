@@ -11,7 +11,20 @@ Swift 6 + SwiftUI，最低 iOS 18。媒体用上游 WebRTC 的预编译包（[st
 
 ## 接入
 
-1. 在 Xcode 里添加本目录这个本地包，链接 `ParleyVoice` 和 `ParleyVoiceUI`。
+1. 添加包，链接 `ParleyVoice` 和 `ParleyVoiceUI`。用哪种都行：
+   - Xcode：File → Add Package Dependencies，填仓库地址，版本选 Up to Next Major。
+   - `Package.swift`：
+
+     ```swift
+     // dependencies
+     .package(url: "https://github.com/luminyra/parley.git", from: "0.1.0"),
+     // target 的 dependencies
+     .product(name: "ParleyVoice", package: "parley"),
+     .product(name: "ParleyVoiceUI", package: "parley"),
+     ```
+   - 本地源码：添加本目录这个本地包。
+
+   按地址引用要等仓库有了版本标签，见[发布](#发布)。
 2. Info.plist 加 `NSMicrophoneUsageDescription`；要在锁屏或切到后台后继续通话，再给 `UIBackgroundModes` 加 `audio`。
 3. 打开会议页：
 
@@ -62,6 +75,23 @@ xcodebuild build -project Demo/ParleyVoiceDemo.xcodeproj -scheme ParleyVoiceDemo
 ```
 
 真实通话测试把系统声音换成合成的 440 Hz 和 880 Hz，在对端解码后量频率。直连和强制 TURN 各走一遍：等候、放行、双向 Opus、禁麦后节点不转发、断信令换票、全场禁麦、另一台设备替换、移出、结束。
+
+## 发布
+
+清单只有一份，在仓库根目录；本目录的 `Package.swift` 是指向它的符号链接，两处不会不一致。版本就是仓库根上的标签，写成 `v0.1.0`：SwiftPM 认带 `v` 的标签，Go 模块也要求这样写。
+
+打标签前先跑：
+
+```sh
+Tests/consumer/run.sh
+```
+
+它把当前工作区（含未提交的改动，不含被忽略的文件）复制成临时 git 仓库，打上 `v0.1.0`，再让两个空工程按 `file://` 地址和 `from: "0.1.0"` 引用：
+
+1. SwiftPM 工程：用空的缓存解析，在 Catalyst 上编译并运行一个测试，核对公开接口和文案资源。
+2. Xcode 工程：把 Demo 的本地包引用换成远程引用，编译真机架构，核对 App 里带上了 `WebRTC.framework` 和资源包。
+
+不会改动本仓库，也不会推送。需要联网下载 WebRTC。
 
 ## 还没有验证
 
