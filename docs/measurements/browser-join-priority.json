@@ -1,0 +1,430 @@
+{
+  "browser": "Google Chrome 159.0.8154.113",
+  "transport": "same-host direct, 10 SDK sessions sharing one headless process, real WebRTC with synthetic capture devices",
+  "scenario": "8 single-layer cameras at 320x180, one microphone, then one viewer",
+  "sampling": "poll audio every 10 ms until totalSamplesReceived exceeds concealedSamples",
+  "fifoSDKsha256": "3b0a8603d6191dee218673aa929ae1acbf4d3e34ab1f20bf8f68a55d079d1c5b",
+  "prioritySDKsha256": "99e331e42a53caeba0ccc4cdd209a2b15c2e8792a9c11a4cef5593b86abefe4a",
+  "runs": [
+    {
+      "round": 1,
+      "mode": "fifo",
+      "initialRoster": [
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "microphone"
+      ],
+      "scheduleOrder": [
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "audio"
+      ],
+      "subscribeOrder": [
+        {
+          "identity": "camera-01",
+          "ms": 133
+        },
+        {
+          "identity": "camera-02",
+          "ms": 134
+        },
+        {
+          "identity": "camera-03",
+          "ms": 134
+        },
+        {
+          "identity": "camera-04",
+          "ms": 134
+        },
+        {
+          "identity": "camera-05",
+          "ms": 283
+        },
+        {
+          "identity": "camera-06",
+          "ms": 297
+        },
+        {
+          "identity": "camera-07",
+          "ms": 297
+        },
+        {
+          "identity": "camera-08",
+          "ms": 297
+        },
+        {
+          "identity": "z-speaker",
+          "ms": 438
+        }
+      ],
+      "audioWirePosition": 9,
+      "audioFirstSamplesMs": 512,
+      "validAudioSamples": 1920,
+      "decodedVideos": 8,
+      "minFramesDecoded": 1,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "mode": "priority",
+      "initialRoster": [
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "microphone"
+      ],
+      "scheduleOrder": [
+        "audio",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video"
+      ],
+      "subscribeOrder": [
+        {
+          "identity": "z-speaker",
+          "ms": 137
+        },
+        {
+          "identity": "camera-01",
+          "ms": 137
+        },
+        {
+          "identity": "camera-02",
+          "ms": 137
+        },
+        {
+          "identity": "camera-03",
+          "ms": 137
+        },
+        {
+          "identity": "camera-04",
+          "ms": 324
+        },
+        {
+          "identity": "camera-05",
+          "ms": 324
+        },
+        {
+          "identity": "camera-06",
+          "ms": 324
+        },
+        {
+          "identity": "camera-07",
+          "ms": 324
+        },
+        {
+          "identity": "camera-08",
+          "ms": 526
+        }
+      ],
+      "audioWirePosition": 1,
+      "audioFirstSamplesMs": 243,
+      "validAudioSamples": 1920,
+      "decodedVideos": 8,
+      "minFramesDecoded": 1,
+      "errors": []
+    },
+    {
+      "round": 2,
+      "mode": "fifo",
+      "initialRoster": [
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "microphone"
+      ],
+      "scheduleOrder": [
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "audio"
+      ],
+      "subscribeOrder": [
+        {
+          "identity": "camera-01",
+          "ms": 130
+        },
+        {
+          "identity": "camera-02",
+          "ms": 146
+        },
+        {
+          "identity": "camera-03",
+          "ms": 146
+        },
+        {
+          "identity": "camera-04",
+          "ms": 146
+        },
+        {
+          "identity": "camera-05",
+          "ms": 304
+        },
+        {
+          "identity": "camera-06",
+          "ms": 320
+        },
+        {
+          "identity": "camera-07",
+          "ms": 334
+        },
+        {
+          "identity": "camera-08",
+          "ms": 334
+        },
+        {
+          "identity": "z-speaker",
+          "ms": 444
+        }
+      ],
+      "audioWirePosition": 9,
+      "audioFirstSamplesMs": 540,
+      "validAudioSamples": 1920,
+      "decodedVideos": 8,
+      "minFramesDecoded": 2,
+      "errors": []
+    },
+    {
+      "round": 2,
+      "mode": "priority",
+      "initialRoster": [
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "microphone"
+      ],
+      "scheduleOrder": [
+        "audio",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video"
+      ],
+      "subscribeOrder": [
+        {
+          "identity": "z-speaker",
+          "ms": 151
+        },
+        {
+          "identity": "camera-01",
+          "ms": 152
+        },
+        {
+          "identity": "camera-02",
+          "ms": 152
+        },
+        {
+          "identity": "camera-03",
+          "ms": 152
+        },
+        {
+          "identity": "camera-04",
+          "ms": 340
+        },
+        {
+          "identity": "camera-05",
+          "ms": 340
+        },
+        {
+          "identity": "camera-06",
+          "ms": 353
+        },
+        {
+          "identity": "camera-07",
+          "ms": 405
+        },
+        {
+          "identity": "camera-08",
+          "ms": 526
+        }
+      ],
+      "audioWirePosition": 1,
+      "audioFirstSamplesMs": 252,
+      "validAudioSamples": 1440,
+      "decodedVideos": 8,
+      "minFramesDecoded": 1,
+      "errors": []
+    },
+    {
+      "round": 3,
+      "mode": "fifo",
+      "initialRoster": [
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "microphone"
+      ],
+      "scheduleOrder": [
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "audio"
+      ],
+      "subscribeOrder": [
+        {
+          "identity": "camera-01",
+          "ms": 135
+        },
+        {
+          "identity": "camera-02",
+          "ms": 135
+        },
+        {
+          "identity": "camera-03",
+          "ms": 135
+        },
+        {
+          "identity": "camera-04",
+          "ms": 149
+        },
+        {
+          "identity": "camera-05",
+          "ms": 319
+        },
+        {
+          "identity": "camera-06",
+          "ms": 335
+        },
+        {
+          "identity": "camera-07",
+          "ms": 335
+        },
+        {
+          "identity": "camera-08",
+          "ms": 335
+        },
+        {
+          "identity": "z-speaker",
+          "ms": 492
+        }
+      ],
+      "audioWirePosition": 9,
+      "audioFirstSamplesMs": 575,
+      "validAudioSamples": 1920,
+      "decodedVideos": 8,
+      "minFramesDecoded": 1,
+      "errors": []
+    },
+    {
+      "round": 3,
+      "mode": "priority",
+      "initialRoster": [
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "camera",
+        "microphone"
+      ],
+      "scheduleOrder": [
+        "audio",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video",
+        "video"
+      ],
+      "subscribeOrder": [
+        {
+          "identity": "z-speaker",
+          "ms": 135
+        },
+        {
+          "identity": "camera-01",
+          "ms": 135
+        },
+        {
+          "identity": "camera-02",
+          "ms": 136
+        },
+        {
+          "identity": "camera-03",
+          "ms": 136
+        },
+        {
+          "identity": "camera-04",
+          "ms": 356
+        },
+        {
+          "identity": "camera-05",
+          "ms": 370
+        },
+        {
+          "identity": "camera-06",
+          "ms": 370
+        },
+        {
+          "identity": "camera-07",
+          "ms": 370
+        },
+        {
+          "identity": "camera-08",
+          "ms": 527
+        }
+      ],
+      "audioWirePosition": 1,
+      "audioFirstSamplesMs": 282,
+      "validAudioSamples": 1440,
+      "decodedVideos": 8,
+      "minFramesDecoded": 1,
+      "errors": []
+    }
+  ]
+}

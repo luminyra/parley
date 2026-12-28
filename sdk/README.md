@@ -1,6 +1,6 @@
 # Parley Go SDK · 仅限可信业务后端
 
-Go 1.27+。模块为 `github.com/luminyra/parley/sdk`（包名 `parley`）；请求和响应来自独立的 `github.com/luminyra/parley/api/gen/go/parley/v1`。业务项目不需要 Parley 服务端、数据库驱动、LiveKit 或 WebRTC。
+Go 1.27+。模块为 `github.com/luminyra/parley/sdk`（包名 `parley`）；请求和响应来自独立的 `github.com/luminyra/parley/api/gen/go/parley/v1`。业务项目不需要 Parley 服务端、数据库驱动或 WebRTC。
 
 ## 接入
 

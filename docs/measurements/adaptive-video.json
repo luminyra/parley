@@ -1,0 +1,2578 @@
+{
+  "os": "macOS 26.6.2 (25G83), arm64, 10 logical CPUs",
+  "chromium": "Google Chrome 159.0.8154.113 (headless, fake audio and camera)",
+  "go": "go1.27.5 darwin/arm64",
+  "scope": "Software capture over real local WebRTC and TURN. Direction is relative to the shaped endpoint. Timings cover subscription replacement and receiver decode confirmation, and are not glass-to-glass latency. All browser cases run sequentially. Other workloads shared the host.",
+  "browserChecks": {
+    "shape": "Downlink 144 kbps or uplink 384 kbps shared by camera and microphone; 1/8 deterministic loss, 5–35 ms jitter and 200 ms queue limit.",
+    "layer": "Node, selected ICE paths, SDK acknowledgement, sender RID dimensions and increasing decoded frame count must agree.",
+    "firstDecodedMs": "From beginning of each phase until resolution matches and frame count increases on two observations.",
+    "audio": "Same microphone PeerConnection with >=24000 non-concealed samples/s over each roughly two-second observation.",
+    "manual": "Hold high for >=6500 ms under impairment, then pin low and keep it for >=10000 ms after restoring. High lock requires same receiver and node layer, not continued high frames during impairment."
+  },
+  "repeatedBrowserRunsBeforeCameraStallFix": [
+    {
+      "path": "downlink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4972,
+        "firstDecodedMs": 872,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 49,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 5421,
+        "firstDecodedMs": 3889,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 19,
+        "observedFrames": 12,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 7667,
+        "firstDecodedMs": 6647,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 16,
+        "observedFrames": 10,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 35871,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 5438,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 553,
+          "LossDrops": 69,
+          "QueueDrops": 92,
+          "RateWaits": 427,
+          "Delivered": 392,
+          "Bytes": 81424,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 120
+      }
+    },
+    {
+      "path": "downlink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4879,
+        "firstDecodedMs": 768,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 48,
+        "observedFrames": 42,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6639,
+        "node": "high",
+        "pc": 2,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 8
+      },
+      "low": {
+        "ms": 4065,
+        "firstDecodedMs": 2543,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 18,
+        "observedFrames": 11,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10748,
+        "firstDecodedMs": 515,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 127,
+        "observedFrames": 103,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 39852,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 10753,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1672,
+          "LossDrops": 209,
+          "QueueDrops": 708,
+          "RateWaits": 1366,
+          "Delivered": 755,
+          "Bytes": 162740,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 121
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4865,
+        "firstDecodedMs": 772,
+        "node": "high",
+        "pc": 3,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 5862,
+        "firstDecodedMs": 4327,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 22,
+        "observedFrames": 15,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 8903,
+        "firstDecodedMs": 7878,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 18,
+        "observedFrames": 11,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 40413,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 5895,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 663,
+          "LossDrops": 82,
+          "QueueDrops": 0,
+          "RateWaits": 313,
+          "Delivered": 581,
+          "Bytes": 146076,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 198
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4882,
+        "firstDecodedMs": 771,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 48,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6620,
+        "node": "high",
+        "pc": 2,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 5
+      },
+      "low": {
+        "ms": 2308,
+        "firstDecodedMs": 772,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 19,
+        "observedFrames": 15,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10552,
+        "firstDecodedMs": 536,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 115,
+        "observedFrames": 91,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 33511,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 8946,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 814,
+          "LossDrops": 101,
+          "QueueDrops": 0,
+          "RateWaits": 332,
+          "Delivered": 713,
+          "Bytes": 171975,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 154
+      }
+    },
+    {
+      "path": "downlink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4906,
+        "firstDecodedMs": 768,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 5389,
+        "firstDecodedMs": 3849,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 23,
+        "observedFrames": 15,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 7747,
+        "firstDecodedMs": 6710,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 18,
+        "observedFrames": 10,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 40831,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 5434,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 623,
+          "LossDrops": 77,
+          "QueueDrops": 156,
+          "RateWaits": 489,
+          "Delivered": 390,
+          "Bytes": 82300,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 121
+      }
+    },
+    {
+      "path": "downlink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4899,
+        "firstDecodedMs": 781,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6717,
+        "node": "high",
+        "pc": 2,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 9
+      },
+      "low": {
+        "ms": 2820,
+        "firstDecodedMs": 1281,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 23,
+        "observedFrames": 16,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10692,
+        "firstDecodedMs": 518,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 131,
+        "observedFrames": 102,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 40249,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 9585,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1528,
+          "LossDrops": 191,
+          "QueueDrops": 662,
+          "RateWaits": 1300,
+          "Delivered": 675,
+          "Bytes": 161788,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 135
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4911,
+        "firstDecodedMs": 761,
+        "node": "high",
+        "pc": 3,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 5844,
+        "firstDecodedMs": 4319,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 20,
+        "observedFrames": 13,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 9681,
+        "firstDecodedMs": 8658,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 16,
+        "observedFrames": 11,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 37149,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 5877,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 669,
+          "LossDrops": 83,
+          "QueueDrops": 0,
+          "RateWaits": 320,
+          "Delivered": 586,
+          "Bytes": 150277,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 205
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4861,
+        "firstDecodedMs": 769,
+        "node": "high",
+        "pc": 3,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6614,
+        "node": "high",
+        "pc": 3,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 4
+      },
+      "low": {
+        "ms": 2543,
+        "firstDecodedMs": 1014,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 21,
+        "observedFrames": 13,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10671,
+        "firstDecodedMs": 510,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 130,
+        "observedFrames": 101,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 40589,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 9193,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1127,
+          "LossDrops": 140,
+          "QueueDrops": 0,
+          "RateWaits": 571,
+          "Delivered": 987,
+          "Bytes": 239984,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 209
+      }
+    },
+    {
+      "path": "downlink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4831,
+        "firstDecodedMs": 773,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 5381,
+        "firstDecodedMs": 3854,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 23,
+        "observedFrames": 15,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 7628,
+        "firstDecodedMs": 6614,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 16,
+        "observedFrames": 9,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 36895,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 5415,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 481,
+          "LossDrops": 60,
+          "QueueDrops": 59,
+          "RateWaits": 337,
+          "Delivered": 362,
+          "Bytes": 70840,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 105
+      }
+    },
+    {
+      "path": "downlink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4832,
+        "firstDecodedMs": 762,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6616,
+        "node": "high",
+        "pc": 2,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 6
+      },
+      "low": {
+        "ms": 4076,
+        "firstDecodedMs": 2547,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 22,
+        "observedFrames": 15,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10704,
+        "firstDecodedMs": 513,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 130,
+        "observedFrames": 101,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 37982,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 10742,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1608,
+          "LossDrops": 201,
+          "QueueDrops": 650,
+          "RateWaits": 1311,
+          "Delivered": 757,
+          "Bytes": 164344,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 122
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4833,
+        "firstDecodedMs": 766,
+        "node": "high",
+        "pc": 3,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 40,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 5099,
+        "firstDecodedMs": 3560,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 20,
+        "observedFrames": 16,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 7632,
+        "firstDecodedMs": 6610,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 16,
+        "observedFrames": 10,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 41221,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 5127,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 586,
+          "LossDrops": 73,
+          "QueueDrops": 0,
+          "RateWaits": 291,
+          "Delivered": 513,
+          "Bytes": 127810,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 199
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4835,
+        "firstDecodedMs": 764,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 48,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6615,
+        "node": "high",
+        "pc": 2,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 4
+      },
+      "low": {
+        "ms": 2538,
+        "firstDecodedMs": 1016,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 16,
+        "observedFrames": 8,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10708,
+        "firstDecodedMs": 512,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 123,
+        "observedFrames": 102,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 40961,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 9186,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1130,
+          "LossDrops": 141,
+          "QueueDrops": 0,
+          "RateWaits": 573,
+          "Delivered": 989,
+          "Bytes": 241104,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 210
+      }
+    }
+  ],
+  "browserRunsAfterCameraStallFix": [
+    {
+      "path": "downlink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4894,
+        "firstDecodedMs": 770,
+        "node": "high",
+        "pc": 3,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 48,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 6156,
+        "firstDecodedMs": 4613,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 21,
+        "observedFrames": 15,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 7914,
+        "firstDecodedMs": 6887,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 17,
+        "observedFrames": 10,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 40225,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 6170,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 622,
+          "LossDrops": 77,
+          "QueueDrops": 119,
+          "RateWaits": 461,
+          "Delivered": 426,
+          "Bytes": 85864,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 111
+      }
+    },
+    {
+      "path": "downlink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4951,
+        "firstDecodedMs": 776,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6651,
+        "node": "high",
+        "pc": 2,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 10
+      },
+      "low": {
+        "ms": 2847,
+        "firstDecodedMs": 1279,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 14,
+        "observedFrames": 11,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10753,
+        "firstDecodedMs": 525,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 122,
+        "observedFrames": 103,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 40301,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 9564,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1601,
+          "LossDrops": 200,
+          "QueueDrops": 721,
+          "RateWaits": 1351,
+          "Delivered": 680,
+          "Bytes": 159828,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 134
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4840,
+        "firstDecodedMs": 763,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 4841,
+        "firstDecodedMs": 3317,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 20,
+        "observedFrames": 14,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 7866,
+        "firstDecodedMs": 6850,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 11,
+        "observedFrames": 8,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 42182,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 4870,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 549,
+          "LossDrops": 68,
+          "QueueDrops": 0,
+          "RateWaits": 272,
+          "Delivered": 481,
+          "Bytes": 123857,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 203
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4864,
+        "firstDecodedMs": 768,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6687,
+        "node": "high",
+        "pc": 2,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 4
+      },
+      "low": {
+        "ms": 2289,
+        "firstDecodedMs": 763,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 19,
+        "observedFrames": 13,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10531,
+        "firstDecodedMs": 508,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 124,
+        "observedFrames": 97,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 41477,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 9021,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1123,
+          "LossDrops": 140,
+          "QueueDrops": 0,
+          "RateWaits": 610,
+          "Delivered": 983,
+          "Bytes": 254698,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 226
+      }
+    }
+  ],
+  "retainedFailure": {
+    "scenario": "Single-layer downlink recovery in separate weak-network regression during the first full browser run with final SDK",
+    "window": 1,
+    "durationMs": 2058,
+    "thresholdNonConcealedSamples": 71910,
+    "observedNonConcealedSamples": 68394,
+    "status": "The test shaper was subsequently fixed to drain queued writes before new datagrams bypass shaping. The cause of this failed audio window was not isolated."
+  },
+  "nativeChecks": {
+    "shape": "Chromium publisher uplink 384 kbps; 1/12 loss; Catalyst or API 36 emulator receiver.",
+    "audio": "Connected microphone subscription with first-media evidence at each video transition; continuous per-window audio rate is checked in browser runs only.",
+    "fromFirstHighMs": "Measured from initial high confirmation to each native renderer and node confirmation: high, low, high. Manual-then-auto runs include 5 s of manual high lock before enabling auto."
+  },
+  "nativeDefaultAuto": {
+    "Mac Catalyst": {
+      "fromFirstHighMs": [
+        0,
+        4146,
+        13265
+      ],
+      "link": {
+        "Offered": 427,
+        "LossDrops": 35,
+        "QueueDrops": 0,
+        "RateWaits": 227,
+        "Delivered": 392,
+        "Bytes": 108276,
+        "Errors": 0
+      }
+    },
+    "Android API 36 emulator": {
+      "fromFirstHighMs": [
+        0,
+        4564,
+        13750
+      ],
+      "link": {
+        "Offered": 513,
+        "LossDrops": 42,
+        "QueueDrops": 0,
+        "RateWaits": 281,
+        "Delivered": 471,
+        "Bytes": 120411,
+        "Errors": 0
+      }
+    }
+  },
+  "finalBrowserRunsAfterShaperOrderingFix": [
+    {
+      "path": "downlink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4848,
+        "firstDecodedMs": 766,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 6364,
+        "firstDecodedMs": 4840,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 21,
+        "observedFrames": 14,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 7880,
+        "firstDecodedMs": 6862,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 17,
+        "observedFrames": 10,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 38846,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 6398,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 627,
+          "LossDrops": 78,
+          "QueueDrops": 110,
+          "RateWaits": 461,
+          "Delivered": 439,
+          "Bytes": 87872,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 110
+      }
+    },
+    {
+      "path": "downlink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 5102,
+        "firstDecodedMs": 1017,
+        "node": "high",
+        "pc": 3,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 640,
+        "height": 360,
+        "frames": 49,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6619,
+        "node": "high",
+        "pc": 3,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 7
+      },
+      "low": {
+        "ms": 2801,
+        "firstDecodedMs": 1273,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 18,
+        "observedFrames": 11,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10696,
+        "firstDecodedMs": 511,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "host",
+        "subscriberPath": "relay",
+        "width": 320,
+        "height": 180,
+        "frames": 127,
+        "observedFrames": 103,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 37604,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 9467,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1710,
+          "LossDrops": 213,
+          "QueueDrops": 821,
+          "RateWaits": 1459,
+          "Delivered": 676,
+          "Bytes": 160368,
+          "Errors": 0
+        },
+        "targetKbps": 144,
+        "actualKbps": 136
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "auto",
+      "baseline": {
+        "ms": 4835,
+        "firstDecodedMs": 763,
+        "node": "high",
+        "pc": 2,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 47,
+        "observedFrames": 40,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "low": {
+        "ms": 5077,
+        "firstDecodedMs": 3547,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 17,
+        "observedFrames": 9,
+        "confirmed": "low",
+        "preference": "auto"
+      },
+      "recovery": {
+        "ms": 9939,
+        "firstDecodedMs": 8920,
+        "node": "high",
+        "pc": 5,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 18,
+        "observedFrames": 11,
+        "confirmed": "high",
+        "preference": "auto"
+      },
+      "minAudioPerSec": 41249,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 5084,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 599,
+          "LossDrops": 74,
+          "QueueDrops": 0,
+          "RateWaits": 314,
+          "Delivered": 525,
+          "Bytes": 134303,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 211
+      }
+    },
+    {
+      "path": "uplink",
+      "mode": "manual",
+      "baseline": {
+        "ms": 4834,
+        "firstDecodedMs": 765,
+        "node": "high",
+        "pc": 3,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 640,
+        "height": 360,
+        "frames": 48,
+        "observedFrames": 41,
+        "confirmed": "high",
+        "preference": "high"
+      },
+      "lockedHigh": {
+        "ms": 6615,
+        "node": "high",
+        "pc": 3,
+        "width": 640,
+        "height": 360,
+        "observedFrames": 4
+      },
+      "low": {
+        "ms": 2288,
+        "firstDecodedMs": 763,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 20,
+        "observedFrames": 15,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "recovery": {
+        "ms": 10702,
+        "firstDecodedMs": 514,
+        "node": "low",
+        "pc": 4,
+        "publisherPath": "relay",
+        "subscriberPath": "host",
+        "width": 320,
+        "height": 180,
+        "frames": 128,
+        "observedFrames": 102,
+        "confirmed": "low",
+        "preference": "low"
+      },
+      "minAudioPerSec": 42181,
+      "link": {
+        "dropEvery": 8,
+        "durationMs": 8943,
+        "jitterMs": [
+          5,
+          35
+        ],
+        "maxQueueMs": 200,
+        "metrics": {
+          "Offered": 1126,
+          "LossDrops": 140,
+          "QueueDrops": 0,
+          "RateWaits": 590,
+          "Delivered": 986,
+          "Bytes": 244601,
+          "Errors": 0
+        },
+        "targetKbps": 384,
+        "actualKbps": 219
+      }
+    }
+  ],
+  "nativeManualThenAuto": {
+    "Mac Catalyst": {
+      "fromFirstHighMs": [
+        0,
+        8346,
+        19545
+      ],
+      "link": {
+        "Offered": 888,
+        "LossDrops": 74,
+        "QueueDrops": 0,
+        "RateWaits": 470,
+        "Delivered": 814,
+        "Bytes": 194109,
+        "Errors": 0
+      }
+    },
+    "Android API 36 emulator": {
+      "fromFirstHighMs": [
+        0,
+        13995,
+        26932
+      ],
+      "link": {
+        "Offered": 1881,
+        "LossDrops": 156,
+        "QueueDrops": 0,
+        "RateWaits": 1147,
+        "Delivered": 1725,
+        "Bytes": 419984,
+        "Errors": 0
+      }
+    }
+  },
+  "finalWeakNetworkRegression": {
+    "suiteSeconds": 187.568,
+    "cases": [
+      {
+        "mode": "single",
+        "direction": "downlink",
+        "publisher": "host",
+        "subscriber": "relay",
+        "windowMs": 2000,
+        "baseline": [
+          {
+            "audio": {
+              "elapsedMs": 2003,
+              "packets": 101,
+              "decoded": 96480,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 4941,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2003,
+              "packets": 113,
+              "decoded": 40,
+              "lost": 0,
+              "jitterMs": 2,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 113,
+                  "bytes": 46724,
+                  "targetBps": 1700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "impaired": [
+          {
+            "audio": {
+              "elapsedMs": 2004,
+              "packets": 95,
+              "decoded": 91226,
+              "lost": 2,
+              "jitterMs": 12,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 6201,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2004,
+              "packets": 65,
+              "decoded": 37,
+              "lost": 1,
+              "jitterMs": 13,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 41,
+                  "packets": 66,
+                  "bytes": 52724,
+                  "targetBps": 1700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2002,
+              "packets": 100,
+              "decoded": 93013,
+              "lost": 4,
+              "jitterMs": 15,
+              "sender": [
+                {
+                  "packets": 103,
+                  "bytes": 6277,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2002,
+              "packets": 71,
+              "decoded": 42,
+              "lost": 0,
+              "jitterMs": 14,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 72,
+                  "bytes": 53208,
+                  "targetBps": 1700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2004,
+              "packets": 98,
+              "decoded": 95702,
+              "lost": 1,
+              "jitterMs": 16,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 5976,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2004,
+              "packets": 78,
+              "decoded": 40,
+              "lost": -1,
+              "jitterMs": 15,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 78,
+                  "bytes": 53874,
+                  "targetBps": 1700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "restored": [
+          {
+            "audio": {
+              "elapsedMs": 2056,
+              "packets": 108,
+              "decoded": 97680,
+              "lost": 1,
+              "jitterMs": 3,
+              "sender": [
+                {
+                  "packets": 106,
+                  "bytes": 6269,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2056,
+              "packets": 83,
+              "decoded": 42,
+              "lost": 0,
+              "jitterMs": 1,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 41,
+                  "packets": 81,
+                  "bytes": 55350,
+                  "targetBps": 1700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2004,
+              "packets": 100,
+              "decoded": 96480,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 5999,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2004,
+              "packets": 69,
+              "decoded": 40,
+              "lost": 0,
+              "jitterMs": 0,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 69,
+                  "bytes": 50553,
+                  "targetBps": 1700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "link": {
+          "dropEvery": 32,
+          "durationMs": 6060,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 548,
+            "LossDrops": 17,
+            "QueueDrops": 0,
+            "RateWaits": 363,
+            "Delivered": 531,
+            "Bytes": 191980,
+            "Errors": 0
+          },
+          "targetKbps": 384,
+          "actualKbps": 253
+        }
+      },
+      {
+        "mode": "low",
+        "direction": "downlink",
+        "publisher": "host",
+        "subscriber": "relay",
+        "windowMs": 2000,
+        "baseline": [
+          {
+            "audio": {
+              "elapsedMs": 2009,
+              "packets": 100,
+              "decoded": 96480,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 5529,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2009,
+              "packets": 21,
+              "decoded": 21,
+              "lost": 0,
+              "jitterMs": 2,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 21,
+                  "bytes": 8276,
+                  "targetBps": 76000,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 96,
+                  "bytes": 29841,
+                  "targetBps": 700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "impaired": [
+          {
+            "audio": {
+              "elapsedMs": 2006,
+              "packets": 97,
+              "decoded": 91309,
+              "lost": 3,
+              "jitterMs": 13,
+              "sender": [
+                {
+                  "packets": 101,
+                  "bytes": 6263,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2006,
+              "packets": 20,
+              "decoded": 20,
+              "lost": 0,
+              "jitterMs": 9,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 20,
+                  "bytes": 10777,
+                  "targetBps": 76000,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 85,
+                  "bytes": 31709,
+                  "targetBps": 700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2003,
+              "packets": 97,
+              "decoded": 93416,
+              "lost": 4,
+              "jitterMs": 12,
+              "sender": [
+                {
+                  "packets": 103,
+                  "bytes": 6259,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2003,
+              "packets": 22,
+              "decoded": 19,
+              "lost": 0,
+              "jitterMs": 12,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 22,
+                  "bytes": 14534,
+                  "targetBps": 76000,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 71,
+                  "bytes": 35356,
+                  "targetBps": 700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2004,
+              "packets": 98,
+              "decoded": 92065,
+              "lost": 4,
+              "jitterMs": 15,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 6295,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2004,
+              "packets": 20,
+              "decoded": 20,
+              "lost": 0,
+              "jitterMs": 12,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 21,
+                  "bytes": 15086,
+                  "targetBps": 76000,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 71,
+                  "bytes": 34017,
+                  "targetBps": 700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "restored": [
+          {
+            "audio": {
+              "elapsedMs": 2026,
+              "packets": 102,
+              "decoded": 97440,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 101,
+                  "bytes": 6360,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2026,
+              "packets": 23,
+              "decoded": 17,
+              "lost": 0,
+              "jitterMs": 4,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 22,
+                  "bytes": 16943,
+                  "targetBps": 76000,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 61,
+                  "bytes": 35818,
+                  "targetBps": 700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2004,
+              "packets": 103,
+              "decoded": 96000,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 103,
+                  "bytes": 6271,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2004,
+              "packets": 22,
+              "decoded": 20,
+              "lost": 0,
+              "jitterMs": 1,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 22,
+                  "bytes": 17409,
+                  "targetBps": 76000,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 63,
+                  "bytes": 36391,
+                  "targetBps": 700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "link": {
+          "dropEvery": 32,
+          "durationMs": 6030,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 388,
+            "LossDrops": 12,
+            "QueueDrops": 0,
+            "RateWaits": 95,
+            "Delivered": 376,
+            "Bytes": 68984,
+            "Errors": 0
+          },
+          "targetKbps": 384,
+          "actualKbps": 92
+        }
+      },
+      {
+        "mode": "single",
+        "direction": "uplink",
+        "publisher": "relay",
+        "subscriber": "host",
+        "windowMs": 2000,
+        "baseline": [
+          {
+            "audio": {
+              "elapsedMs": 2007,
+              "packets": 100,
+              "decoded": 96480,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 5154,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2007,
+              "packets": 64,
+              "decoded": 40,
+              "lost": 0,
+              "jitterMs": 0,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 64,
+                  "bytes": 48879,
+                  "targetBps": 1700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "impaired": [
+          {
+            "audio": {
+              "elapsedMs": 2007,
+              "packets": 97,
+              "decoded": 90550,
+              "lost": 3,
+              "jitterMs": 17,
+              "sender": [
+                {
+                  "packets": 103,
+                  "bytes": 6244,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2007,
+              "packets": 59,
+              "decoded": 37,
+              "lost": 0,
+              "jitterMs": 16,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 63,
+                  "bytes": 49788,
+                  "targetBps": 147513,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2004,
+              "packets": 99,
+              "decoded": 93607,
+              "lost": 3,
+              "jitterMs": 14,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 6391,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2004,
+              "packets": 42,
+              "decoded": 42,
+              "lost": 0,
+              "jitterMs": 10,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 41,
+                  "bytes": 40128,
+                  "targetBps": 160936,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2002,
+              "packets": 113,
+              "decoded": 94737,
+              "lost": 2,
+              "jitterMs": 14,
+              "sender": [
+                {
+                  "packets": 119,
+                  "bytes": 6039,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2002,
+              "packets": 50,
+              "decoded": 40,
+              "lost": 0,
+              "jitterMs": 16,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 54,
+                  "bytes": 43527,
+                  "targetBps": 211845,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "restored": [
+          {
+            "audio": {
+              "elapsedMs": 2045,
+              "packets": 108,
+              "decoded": 97920,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 103,
+                  "bytes": 6222,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2045,
+              "packets": 69,
+              "decoded": 42,
+              "lost": 0,
+              "jitterMs": 2,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 41,
+                  "packets": 68,
+                  "bytes": 49802,
+                  "targetBps": 227000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2001,
+              "packets": 168,
+              "decoded": 96480,
+              "lost": 0,
+              "jitterMs": 13,
+              "sender": [
+                {
+                  "packets": 168,
+                  "bytes": 6006,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2001,
+              "packets": 74,
+              "decoded": 40,
+              "lost": 0,
+              "jitterMs": 2,
+              "width": 640,
+              "height": 360,
+              "sender": [
+                {
+                  "frames": 40,
+                  "packets": 74,
+                  "bytes": 50312,
+                  "targetBps": 267000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "link": {
+          "dropEvery": 32,
+          "durationMs": 6048,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 498,
+            "LossDrops": 15,
+            "QueueDrops": 0,
+            "RateWaits": 259,
+            "Delivered": 483,
+            "Bytes": 166348,
+            "Errors": 0
+          },
+          "targetKbps": 384,
+          "actualKbps": 220
+        }
+      },
+      {
+        "mode": "low",
+        "direction": "uplink",
+        "publisher": "relay",
+        "subscriber": "host",
+        "windowMs": 2000,
+        "baseline": [
+          {
+            "audio": {
+              "elapsedMs": 2006,
+              "packets": 100,
+              "decoded": 96480,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 5414,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2006,
+              "packets": 20,
+              "decoded": 20,
+              "lost": 0,
+              "jitterMs": 0,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 20,
+                  "bytes": 8591,
+                  "targetBps": 76000,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 120,
+                  "bytes": 26786,
+                  "targetBps": 700000,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "impaired": [
+          {
+            "audio": {
+              "elapsedMs": 2008,
+              "packets": 95,
+              "decoded": 90537,
+              "lost": 4,
+              "jitterMs": 5,
+              "sender": [
+                {
+                  "packets": 102,
+                  "bytes": 6183,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2008,
+              "packets": 20,
+              "decoded": 14,
+              "lost": 0,
+              "jitterMs": 5,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 22,
+                  "bytes": 10482,
+                  "targetBps": 63333,
+                  "limitation": "bandwidth"
+                },
+                {
+                  "rid": "high",
+                  "frames": 3,
+                  "packets": 129,
+                  "bytes": 3571,
+                  "limitation": "bandwidth"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2006,
+              "packets": 96,
+              "decoded": 93295,
+              "lost": 4,
+              "jitterMs": 6,
+              "sender": [
+                {
+                  "packets": 100,
+                  "bytes": 6241,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2006,
+              "packets": 22,
+              "decoded": 20,
+              "lost": 0,
+              "jitterMs": 7,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 23,
+                  "bytes": 13292,
+                  "targetBps": 76000,
+                  "limitation": "bandwidth"
+                },
+                {
+                  "rid": "high",
+                  "frames": 0,
+                  "packets": 140,
+                  "bytes": 0,
+                  "limitation": "bandwidth"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2002,
+              "packets": 111,
+              "decoded": 94237,
+              "lost": 3,
+              "jitterMs": 9,
+              "sender": [
+                {
+                  "packets": 112,
+                  "bytes": 6283,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2002,
+              "packets": 23,
+              "decoded": 20,
+              "lost": 0,
+              "jitterMs": 6,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 22,
+                  "bytes": 16114,
+                  "targetBps": 76000,
+                  "limitation": "bandwidth"
+                },
+                {
+                  "rid": "high",
+                  "frames": 0,
+                  "packets": 130,
+                  "bytes": 0,
+                  "limitation": "bandwidth"
+                }
+              ]
+            }
+          }
+        ],
+        "restored": [
+          {
+            "audio": {
+              "elapsedMs": 2039,
+              "packets": 115,
+              "decoded": 97920,
+              "lost": 0,
+              "jitterMs": 8,
+              "sender": [
+                {
+                  "packets": 114,
+                  "bytes": 6438,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2039,
+              "packets": 24,
+              "decoded": 21,
+              "lost": 0,
+              "jitterMs": 5,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 24,
+                  "bytes": 16530,
+                  "targetBps": 63333,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 13,
+                  "packets": 116,
+                  "bytes": 20061,
+                  "targetBps": 180833,
+                  "limitation": "none"
+                }
+              ]
+            }
+          },
+          {
+            "audio": {
+              "elapsedMs": 2006,
+              "packets": 112,
+              "decoded": 96000,
+              "lost": 0,
+              "jitterMs": 0,
+              "sender": [
+                {
+                  "packets": 112,
+                  "bytes": 6269,
+                  "targetBps": 32000
+                }
+              ]
+            },
+            "video": {
+              "elapsedMs": 2006,
+              "packets": 22,
+              "decoded": 20,
+              "lost": 0,
+              "jitterMs": 1,
+              "width": 320,
+              "height": 180,
+              "sender": [
+                {
+                  "rid": "low",
+                  "frames": 20,
+                  "packets": 22,
+                  "bytes": 14360,
+                  "targetBps": 67374,
+                  "limitation": "none"
+                },
+                {
+                  "rid": "high",
+                  "frames": 20,
+                  "packets": 92,
+                  "bytes": 30495,
+                  "targetBps": 261944,
+                  "limitation": "none"
+                }
+              ]
+            }
+          }
+        ],
+        "link": {
+          "dropEvery": 32,
+          "durationMs": 6046,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 806,
+            "LossDrops": 25,
+            "QueueDrops": 0,
+            "RateWaits": 508,
+            "Delivered": 781,
+            "Bytes": 183570,
+            "Errors": 0
+          },
+          "targetKbps": 384,
+          "actualKbps": 243
+        }
+      }
+    ]
+  }
+}

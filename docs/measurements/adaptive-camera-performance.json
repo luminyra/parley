@@ -1,0 +1,297 @@
+{
+  "environment": {
+    "cpu": "Apple M5",
+    "go": "1.27.5",
+    "chrome": "159.0.8154.113",
+    "codec": "VP8",
+    "scope": "Local headless browser, camera and microphone, one impaired subscriber TURN downlink; screen, uplink, hardware and WAN excluded from paired comparison.",
+    "targetKbps": 144,
+    "dropEvery": 8,
+    "jitterMs": [
+      5,
+      35
+    ],
+    "queueLimitMs": 200
+  },
+  "method": "Same test binary and probe for six serial independent calls, only the served web SDK differed. Each impairment window ends after the probe observes the low layer. Durations differ by run. Cross-layer gap is the time from the last displayed old frame to the first displayed low frame.",
+  "sha256": {
+    "adaptive.test": "a5778933c63898aadf30f667ed250e5b766d517af0697f6f4bbdc618e9f5e63e",
+    "meeting-before.js": "8aea6bcf9f5738d463815a8de94b2bd0d4af8898a40488d92553e311bba73ca5",
+    "meeting-candidate.js": "fb847e0768c7381376a22ced4fe689c4404d5545fcb629252e42b1c34290eecf"
+  },
+  "runs": [
+    {
+      "order": 1,
+      "group": "candidate",
+      "impairToDecisionMs": 1237,
+      "reason": "loss-with-nacks",
+      "decisionToKeyframeMs": 95,
+      "decisionToLowMs": 274,
+      "impairToLowMs": 1511,
+      "crossLayerGapMs": 649,
+      "maxImpairedGapMs": 649,
+      "maxHealthyGapMs": 171,
+      "restoreToDecisionMs": 6144,
+      "decisionToHighMs": 263,
+      "minAudioSamplesPerSecond": 40167,
+      "offered": 373,
+      "lossDrops": 46,
+      "queueDrops": 43,
+      "delivered": 284,
+      "errors": 0,
+      "continuity": {
+        "samePlayer": true,
+        "sameTrack": true,
+        "attachmentChanges": 0,
+        "extraSubscriptions": 0
+      },
+      "impairedWindowMs": 4137
+    },
+    {
+      "order": 2,
+      "group": "before",
+      "impairToDecisionMs": 3186,
+      "reason": null,
+      "decisionToKeyframeMs": 100,
+      "decisionToLowMs": 1174,
+      "impairToLowMs": 4360,
+      "crossLayerGapMs": 735,
+      "maxImpairedGapMs": 1985,
+      "maxHealthyGapMs": 203,
+      "restoreToDecisionMs": 5741,
+      "decisionToHighMs": 233,
+      "minAudioSamplesPerSecond": 38153,
+      "offered": 773,
+      "lossDrops": 96,
+      "queueDrops": 207,
+      "delivered": 470,
+      "errors": 0,
+      "continuity": {
+        "samePlayer": true,
+        "sameTrack": true,
+        "attachmentChanges": 0,
+        "extraSubscriptions": 0
+      },
+      "impairedWindowMs": 6484
+    },
+    {
+      "order": 3,
+      "group": "before",
+      "impairToDecisionMs": 2183,
+      "reason": null,
+      "decisionToKeyframeMs": 47,
+      "decisionToLowMs": 1729,
+      "impairToLowMs": 3912,
+      "crossLayerGapMs": 1333,
+      "maxImpairedGapMs": 1333,
+      "maxHealthyGapMs": 202,
+      "restoreToDecisionMs": 2538,
+      "decisionToHighMs": 284,
+      "minAudioSamplesPerSecond": 40876,
+      "offered": 725,
+      "lossDrops": 90,
+      "queueDrops": 77,
+      "delivered": 558,
+      "errors": 0,
+      "continuity": {
+        "samePlayer": true,
+        "sameTrack": true,
+        "attachmentChanges": 0,
+        "extraSubscriptions": 0
+      },
+      "impairedWindowMs": 8685
+    },
+    {
+      "order": 4,
+      "group": "candidate",
+      "impairToDecisionMs": 1114,
+      "reason": "loss-with-nacks",
+      "decisionToKeyframeMs": 83,
+      "decisionToLowMs": 843,
+      "impairToLowMs": 1957,
+      "crossLayerGapMs": 500,
+      "maxImpairedGapMs": 651,
+      "maxHealthyGapMs": 333,
+      "restoreToDecisionMs": 5732,
+      "decisionToHighMs": 165,
+      "minAudioSamplesPerSecond": 39940,
+      "offered": 350,
+      "lossDrops": 43,
+      "queueDrops": 32,
+      "delivered": 275,
+      "errors": 0,
+      "continuity": {
+        "samePlayer": true,
+        "sameTrack": true,
+        "attachmentChanges": 0,
+        "extraSubscriptions": 0
+      },
+      "impairedWindowMs": 4415
+    },
+    {
+      "order": 5,
+      "group": "candidate",
+      "impairToDecisionMs": 1517,
+      "reason": "loss-with-nacks",
+      "decisionToKeyframeMs": 9,
+      "decisionToLowMs": 223,
+      "impairToLowMs": 1740,
+      "crossLayerGapMs": 353,
+      "maxImpairedGapMs": 682,
+      "maxHealthyGapMs": 151,
+      "restoreToDecisionMs": 6454,
+      "decisionToHighMs": 204,
+      "minAudioSamplesPerSecond": 38523,
+      "offered": 371,
+      "lossDrops": 46,
+      "queueDrops": 50,
+      "delivered": 275,
+      "errors": 0,
+      "continuity": {
+        "samePlayer": true,
+        "sameTrack": true,
+        "attachmentChanges": 0,
+        "extraSubscriptions": 0
+      },
+      "impairedWindowMs": 4095
+    },
+    {
+      "order": 6,
+      "group": "before",
+      "impairToDecisionMs": 2484,
+      "reason": null,
+      "decisionToKeyframeMs": 67,
+      "decisionToLowMs": 831,
+      "impairToLowMs": 3315,
+      "crossLayerGapMs": 281,
+      "maxImpairedGapMs": 1533,
+      "maxHealthyGapMs": 151,
+      "restoreToDecisionMs": 5987,
+      "decisionToHighMs": 169,
+      "minAudioSamplesPerSecond": 39769,
+      "offered": 623,
+      "lossDrops": 77,
+      "queueDrops": 153,
+      "delivered": 393,
+      "errors": 0,
+      "continuity": {
+        "samePlayer": true,
+        "sameTrack": true,
+        "attachmentChanges": 0,
+        "extraSubscriptions": 0
+      },
+      "impairedWindowMs": 5521
+    }
+  ],
+  "median": {
+    "before": {
+      "impairToDecisionMs": 2484,
+      "decisionToKeyframeMs": 67,
+      "decisionToLowMs": 1174,
+      "impairToLowMs": 3912,
+      "crossLayerGapMs": 735,
+      "maxImpairedGapMs": 1533,
+      "restoreToDecisionMs": 5741,
+      "decisionToHighMs": 233
+    },
+    "candidate": {
+      "impairToDecisionMs": 1237,
+      "decisionToKeyframeMs": 83,
+      "decisionToLowMs": 274,
+      "impairToLowMs": 1740,
+      "crossLayerGapMs": 500,
+      "maxImpairedGapMs": 651,
+      "restoreToDecisionMs": 6144,
+      "decisionToHighMs": 204
+    }
+  },
+  "separatePreChangeBaseline": [
+    {
+      "impairToDecisionMs": 1514,
+      "reason": null,
+      "decisionToKeyframeMs": 85,
+      "decisionToLowMs": 260,
+      "impairToLowMs": 1774,
+      "crossLayerGapMs": 650,
+      "maxImpairedGapMs": 650,
+      "maxHealthyGapMs": 202,
+      "restoreToDecisionMs": 6679,
+      "decisionToHighMs": 206,
+      "minAudioSamplesPerSecond": 38252,
+      "offered": 348,
+      "lossDrops": 43,
+      "queueDrops": 41,
+      "delivered": 264,
+      "errors": 0
+    },
+    {
+      "impairToDecisionMs": 5529,
+      "reason": null,
+      "decisionToKeyframeMs": 38,
+      "decisionToLowMs": 1429,
+      "impairToLowMs": 6958,
+      "crossLayerGapMs": 767,
+      "maxImpairedGapMs": 2331,
+      "maxHealthyGapMs": 197,
+      "restoreToDecisionMs": 5228,
+      "decisionToHighMs": 329,
+      "minAudioSamplesPerSecond": 37950,
+      "offered": 1292,
+      "lossDrops": 161,
+      "queueDrops": 453,
+      "delivered": 678,
+      "errors": 0
+    },
+    {
+      "impairToDecisionMs": 3493,
+      "reason": null,
+      "decisionToKeyframeMs": 98,
+      "decisionToLowMs": 2476,
+      "impairToLowMs": 5969,
+      "crossLayerGapMs": 1400,
+      "maxImpairedGapMs": 2100,
+      "maxHealthyGapMs": 166,
+      "restoreToDecisionMs": 3444,
+      "decisionToHighMs": 208,
+      "minAudioSamplesPerSecond": 40501,
+      "offered": 1444,
+      "lossDrops": 180,
+      "queueDrops": 622,
+      "delivered": 642,
+      "errors": 0
+    }
+  ],
+  "separatePreChangeBaselineNote": "Independent unpaired run taken before the six comparison runs. Excluded from table medians.",
+  "fullBrowserRegression": {
+    "seconds": 224.047,
+    "adaptive": {
+      "downlink-auto": {
+        "maxImpairedGapMs": 1348,
+        "minAudioSamplesPerSecond": 35802,
+        "writeErrors": 0
+      },
+      "downlink-manual": {
+        "maxImpairedGapMs": 3719,
+        "minAudioSamplesPerSecond": 40055,
+        "writeErrors": 0
+      },
+      "uplink-auto": {
+        "maxImpairedGapMs": 845,
+        "minAudioSamplesPerSecond": 41233,
+        "writeErrors": 0
+      },
+      "uplink-manual": {
+        "maxImpairedGapMs": 6303,
+        "minAudioSamplesPerSecond": 42087,
+        "writeErrors": 0
+      }
+    },
+    "skipped": [
+      "TestAppleBrowserAudio",
+      "TestMobileAdaptiveVideo",
+      "TestMobileManagedVideo",
+      "TestMobilePublishesVideo"
+    ],
+    "note": "Independent run with both production changes. Excluded from six SDK comparison runs."
+  }
+}

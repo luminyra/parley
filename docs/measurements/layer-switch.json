@@ -1,0 +1,5134 @@
+{
+  "test": "TestBrowserManagedAdaptiveLayers",
+  "scope": "Local Chromium, simulated camera and microphone, shaped WebRTC traffic.",
+  "notes": [
+    "Each group lists runs in log order. Each switch uses the SDK decision time and browser presentation callback. The node write timestamps are aligned to browser time with the reported error bound.",
+    "A decode observation comes from periodic receiver statistics and can follow presentation. The stats snapshots are asynchronous and may contain cached counters.",
+    "Fields absent in earlier runs were not collected. A negative lastOldPresentationToDecisionMs means the old layer still presented after the SDK decision.",
+    "ICE addresses, ports, and server URLs are removed. Subscription, receiver report and SSRC identifiers are aliased per run. Receiver stats timestamps are relative to the first such timestamp in each run. RTP timestamps are preserved to correlate node writes with presented frames."
+  ],
+  "excludedAttempts": [
+    {
+      "sourceLog": "parley-switch-reuse-padding-failed.log",
+      "failedRuns": 3,
+      "reason": "The camera changed to low during the healthy high-layer baseline, before impairment."
+    },
+    {
+      "sourceLog": "parley-switch-healthy-audio-failed.log",
+      "failedRuns": 3,
+      "reason": "Two healthy baselines had zero new non-concealed audio samples in a measured window; the third timed out waiting for the initial high-layer baseline."
+    },
+    {
+      "sourceLog": "parley-switch-compact-check.log",
+      "failedRuns": 1,
+      "reason": "Healthy baseline had zero new non-concealed audio samples despite incoming microphone packets."
+    }
+  ],
+  "groups": {
+    "replacement": {
+      "description": "Each change of video layer creates a new subscription and peer connection.",
+      "sourceLog": "parley-switch-baseline.log",
+      "runCount": 3,
+      "runs": [
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6030,
+              "ackMs": 6030
+            },
+            "restore": {
+              "requestedMs": 11892,
+              "ackMs": 11904
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 3,
+                "pc": 4,
+                "decisionMs": 9299.70000000298,
+                "link": "impair",
+                "linkAckToDecisionMs": 3270,
+                "pcCreatedMs": 9301.70000000298,
+                "pcConnectedEventMs": 9662,
+                "subscribeSentMs": 9512.29999999702,
+                "decisionToPCCreateMs": 2,
+                "createToConnectedMs": 360,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 9697,
+                  "completedWriteMs": 9697,
+                  "rtpTimestamp": 651028205
+                },
+                "decisionToKeyframeStartMs": 397,
+                "connectedEventToKeyframeStartMs": 35,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 9821.60000000894,
+                  "pc": 4,
+                  "framesDecoded": 1,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 522,
+                "keyframeEndToDecodeObservationMs": 125,
+                "firstPresentation": {
+                  "ms": 9770,
+                  "rtpTimestamp": 651028205,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 9769.5,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 7468,
+                "lastOldPresentationToDecisionMs": 1832,
+                "oldToNewPresentationMs": 2303,
+                "decisionToPresentationMs": 470,
+                "keyframeEndToPresentationMs": 73
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 4,
+                "pc": 5,
+                "decisionMs": 17944.90000000596,
+                "link": "restore",
+                "linkAckToDecisionMs": 6041,
+                "pcCreatedMs": 17946.60000000894,
+                "pcConnectedEventMs": 18088.29999999702,
+                "subscribeSentMs": 18075.40000000596,
+                "decisionToPCCreateMs": 2,
+                "createToConnectedMs": 142,
+                "keyframe": {
+                  "id": "subscription-2",
+                  "firstPacketWrittenMs": 18149,
+                  "completedWriteMs": 18149,
+                  "rtpTimestamp": 3266693219
+                },
+                "decisionToKeyframeStartMs": 204,
+                "connectedEventToKeyframeStartMs": 61,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 18152.60000000894,
+                  "pc": 5,
+                  "framesDecoded": 1,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 208,
+                "keyframeEndToDecodeObservationMs": 3,
+                "firstPresentation": {
+                  "ms": 18150,
+                  "rtpTimestamp": 3266693219,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 18149.6,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17851,
+                "lastOldPresentationToDecisionMs": 94,
+                "oldToNewPresentationMs": 300,
+                "decisionToPresentationMs": 205,
+                "keyframeEndToPresentationMs": 1
+              }
+            ]
+          },
+          "baseline": {
+            "ms": 5092,
+            "firstDecodedMs": 1018,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 49,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 5862,
+            "firstDecodedMs": 4336,
+            "node": "low",
+            "pc": 4,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 18,
+            "observedFrames": 12,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7902,
+            "firstDecodedMs": 6888,
+            "node": "high",
+            "pc": 5,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 17,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 49,
+              "maxGapMs": 168
+            },
+            "impaired": {
+              "frames": 25,
+              "maxGapMs": 2303
+            },
+            "recovery": {
+              "frames": 77,
+              "maxGapMs": 300
+            }
+          },
+          "minAudioPerSec": 38447,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 5873,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 712,
+              "LossDrops": 89,
+              "QueueDrops": 227,
+              "RateWaits": 577,
+              "Delivered": 396,
+              "Bytes": 91308,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 124
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 5940,
+              "ackMs": 5940
+            },
+            "restore": {
+              "requestedMs": 12055,
+              "ackMs": 12201
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 3,
+                "pc": 4,
+                "decisionMs": 8433.40000000596,
+                "link": "impair",
+                "linkAckToDecisionMs": 2493,
+                "pcCreatedMs": 8437.10000000894,
+                "pcConnectedEventMs": 8824.5,
+                "subscribeSentMs": 8674.40000000596,
+                "decisionToPCCreateMs": 4,
+                "createToConnectedMs": 387,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8847,
+                  "completedWriteMs": 8847,
+                  "rtpTimestamp": 785041819
+                },
+                "decisionToKeyframeStartMs": 413,
+                "connectedEventToKeyframeStartMs": 22,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 8953.40000000596,
+                  "pc": 4,
+                  "framesDecoded": 1,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 520,
+                "keyframeEndToDecodeObservationMs": 107,
+                "firstPresentation": {
+                  "ms": 8922,
+                  "rtpTimestamp": 785041819,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 8921.1,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 7898,
+                "lastOldPresentationToDecisionMs": 535,
+                "oldToNewPresentationMs": 1023,
+                "decisionToPresentationMs": 488,
+                "keyframeEndToPresentationMs": 75
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 4,
+                "pc": 5,
+                "decisionMs": 19100.5,
+                "link": "restore",
+                "linkAckToDecisionMs": 6900,
+                "pcCreatedMs": 19101.70000000298,
+                "pcConnectedEventMs": 19238,
+                "subscribeSentMs": 19226.60000000894,
+                "decisionToPCCreateMs": 1,
+                "createToConnectedMs": 136,
+                "keyframe": {
+                  "id": "subscription-2",
+                  "firstPacketWrittenMs": 19250,
+                  "completedWriteMs": 19250,
+                  "rtpTimestamp": 3261426341
+                },
+                "decisionToKeyframeStartMs": 150,
+                "connectedEventToKeyframeStartMs": 12,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 19312.5,
+                  "pc": 5,
+                  "framesDecoded": 1,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 212,
+                "keyframeEndToDecodeObservationMs": 62,
+                "firstPresentation": {
+                  "ms": 19251,
+                  "rtpTimestamp": 3261426341,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 19250.2,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 19047,
+                "lastOldPresentationToDecisionMs": 53,
+                "oldToNewPresentationMs": 204,
+                "decisionToPresentationMs": 151,
+                "keyframeEndToPresentationMs": 1
+              }
+            ]
+          },
+          "baseline": {
+            "ms": 4863,
+            "firstDecodedMs": 769,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 6115,
+            "firstDecodedMs": 4591,
+            "node": "low",
+            "pc": 4,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 22,
+            "observedFrames": 10,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 8646,
+            "firstDecodedMs": 7631,
+            "node": "high",
+            "pc": 5,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 16,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 47,
+              "maxGapMs": 160
+            },
+            "impaired": {
+              "frames": 24,
+              "maxGapMs": 1397
+            },
+            "recovery": {
+              "frames": 86,
+              "maxGapMs": 204
+            }
+          },
+          "minAudioPerSec": 36650,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 6259,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 631,
+              "LossDrops": 78,
+              "QueueDrops": 137,
+              "RateWaits": 483,
+              "Delivered": 416,
+              "Bytes": 93288,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 119
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 5929,
+              "ackMs": 5930
+            },
+            "restore": {
+              "requestedMs": 12846,
+              "ackMs": 12901
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 3,
+                "pc": 4,
+                "decisionMs": 8439.60000000894,
+                "link": "impair",
+                "linkAckToDecisionMs": 2510,
+                "pcCreatedMs": 8443.70000000298,
+                "pcConnectedEventMs": 8876.800000011921,
+                "subscribeSentMs": 8726.40000000596,
+                "decisionToPCCreateMs": 4,
+                "createToConnectedMs": 433,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8961,
+                  "completedWriteMs": 8961,
+                  "rtpTimestamp": 243903818
+                },
+                "decisionToKeyframeStartMs": 522,
+                "connectedEventToKeyframeStartMs": 85,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 9068.60000000894,
+                  "pc": 4,
+                  "framesDecoded": 1,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 629,
+                "keyframeEndToDecodeObservationMs": 107,
+                "firstPresentation": {
+                  "ms": 9035,
+                  "rtpTimestamp": 243903818,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 9034.5,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 7742,
+                "lastOldPresentationToDecisionMs": 698,
+                "oldToNewPresentationMs": 1293,
+                "decisionToPresentationMs": 595,
+                "keyframeEndToPresentationMs": 74
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 4,
+                "pc": 5,
+                "decisionMs": 17160.10000000894,
+                "link": "restore",
+                "linkAckToDecisionMs": 4259,
+                "pcCreatedMs": 17161.40000000596,
+                "pcConnectedEventMs": 17293.10000000894,
+                "subscribeSentMs": 17282.40000000596,
+                "decisionToPCCreateMs": 1,
+                "createToConnectedMs": 132,
+                "keyframe": {
+                  "id": "subscription-2",
+                  "firstPacketWrittenMs": 17361,
+                  "completedWriteMs": 17361,
+                  "rtpTimestamp": 2389077811
+                },
+                "decisionToKeyframeStartMs": 201,
+                "connectedEventToKeyframeStartMs": 68,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17368.70000000298,
+                  "pc": 5,
+                  "framesDecoded": 1,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 209,
+                "keyframeEndToDecodeObservationMs": 7,
+                "firstPresentation": {
+                  "ms": 17362,
+                  "rtpTimestamp": 2389077811,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17361.4,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17074,
+                "lastOldPresentationToDecisionMs": 86,
+                "oldToNewPresentationMs": 288,
+                "decisionToPresentationMs": 202,
+                "keyframeEndToPresentationMs": 1
+              }
+            ]
+          },
+          "baseline": {
+            "ms": 4850,
+            "firstDecodedMs": 768,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 6916,
+            "firstDecodedMs": 5384,
+            "node": "low",
+            "pc": 4,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 27,
+            "observedFrames": 12,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 6130,
+            "firstDecodedMs": 5105,
+            "node": "high",
+            "pc": 5,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 17,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 46,
+              "maxGapMs": 200
+            },
+            "impaired": {
+              "frames": 29,
+              "maxGapMs": 1333
+            },
+            "recovery": {
+              "frames": 60,
+              "maxGapMs": 288
+            }
+          },
+          "minAudioPerSec": 39346,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 6970,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 677,
+              "LossDrops": 84,
+              "QueueDrops": 131,
+              "RateWaits": 509,
+              "Delivered": 462,
+              "Bytes": 102604,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 118
+          }
+        }
+      ]
+    },
+    "reuseForwardPadding": {
+      "description": "The same subscription and peer connection switch layers. Padding packets are forwarded with their original padding size.",
+      "sourceLog": "parley-switch-reuse.log",
+      "runCount": 3,
+      "runs": [
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 5535,
+              "ackMs": 5537
+            },
+            "restore": {
+              "requestedMs": 15247,
+              "ackMs": 15275
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 8067,
+                "link": "impair",
+                "linkAckToDecisionMs": 2530,
+                "pcCreatedMs": 694.5999999940395,
+                "pcConnectedEventMs": 843.2999999970198,
+                "subscribeSentMs": 820.1999999880791,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 8067.0999999940395,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8117,
+                  "completedWriteMs": 8117,
+                  "rtpTimestamp": 1766066905
+                },
+                "decisionToKeyframeStartMs": 50,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 12016.199999988079,
+                  "pc": 3,
+                  "framesDecoded": 70,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 3949,
+                "keyframeEndToDecodeObservationMs": 3899,
+                "firstPresentation": {
+                  "ms": 11977,
+                  "rtpTimestamp": 1766368225,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 11906.4,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": false,
+                "lastOldPresentationMs": 11712,
+                "lastOldPresentationToDecisionMs": -3645,
+                "oldToNewPresentationMs": 265,
+                "decisionToPresentationMs": 3910,
+                "keyframeEndToPresentationMs": 3860
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 17082.29999999702,
+                "link": "restore",
+                "linkAckToDecisionMs": 1807,
+                "pcCreatedMs": 694.5999999940395,
+                "pcConnectedEventMs": 843.2999999970198,
+                "subscribeSentMs": 820.1999999880791,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 17082.29999999702,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 17117,
+                  "completedWriteMs": 17117,
+                  "rtpTimestamp": 1766881495
+                },
+                "decisionToKeyframeStartMs": 35,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17238.59999999404,
+                  "pc": 3,
+                  "framesDecoded": 125,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 156,
+                "keyframeEndToDecodeObservationMs": 121,
+                "firstPresentation": {
+                  "ms": 17243,
+                  "rtpTimestamp": 1766881495,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17117.4,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17193,
+                "lastOldPresentationToDecisionMs": -110,
+                "oldToNewPresentationMs": 51,
+                "decisionToPresentationMs": 161,
+                "keyframeEndToPresentationMs": 126
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4838,
+            "firstDecodedMs": 772,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 48,
+            "observedFrames": 42,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 9710,
+            "firstDecodedMs": 8180,
+            "node": "low",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 103,
+            "observedFrames": 14,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 3567,
+            "firstDecodedMs": 2547,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 140,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 47,
+              "maxGapMs": 168
+            },
+            "impaired": {
+              "frames": 37,
+              "maxGapMs": 1498
+            },
+            "recovery": {
+              "frames": 38,
+              "maxGapMs": 234
+            }
+          },
+          "minAudioPerSec": 38509,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 9737,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 1211,
+              "LossDrops": 151,
+              "QueueDrops": 414,
+              "RateWaits": 1001,
+              "Delivered": 646,
+              "Bytes": 158664,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 130
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 5559,
+              "ackMs": 5560
+            },
+            "restore": {
+              "requestedMs": 14224,
+              "ackMs": 14235
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 2,
+                "pc": 2,
+                "decisionMs": 8048.4000000059605,
+                "link": "impair",
+                "linkAckToDecisionMs": 2488,
+                "pcCreatedMs": 687,
+                "pcConnectedEventMs": 831.4000000059605,
+                "subscribeSentMs": 815.1000000089407,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 8048.4000000059605,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8106,
+                  "completedWriteMs": 8106,
+                  "rtpTimestamp": 1247600038
+                },
+                "decisionToKeyframeStartMs": 58,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 11892.90000000596,
+                  "pc": 2,
+                  "framesDecoded": 57,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 3845,
+                "keyframeEndToDecodeObservationMs": 3787,
+                "firstPresentation": {
+                  "ms": 11851,
+                  "rtpTimestamp": 1247834038,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 10905.3,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": false,
+                "lastOldPresentationMs": 11484,
+                "lastOldPresentationToDecisionMs": -3436,
+                "oldToNewPresentationMs": 367,
+                "decisionToPresentationMs": 3802,
+                "keyframeEndToPresentationMs": 3744
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 2,
+                "pc": 2,
+                "decisionMs": 19063,
+                "link": "restore",
+                "linkAckToDecisionMs": 4828,
+                "pcCreatedMs": 687,
+                "pcConnectedEventMs": 831.4000000059605,
+                "subscribeSentMs": 815.1000000089407,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 19063,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 19106,
+                  "completedWriteMs": 19106,
+                  "rtpTimestamp": 1248599038
+                },
+                "decisionToKeyframeStartMs": 43,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 19221.10000000894,
+                  "pc": 2,
+                  "framesDecoded": 129,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 158,
+                "keyframeEndToDecodeObservationMs": 115,
+                "firstPresentation": {
+                  "ms": 19233,
+                  "rtpTimestamp": 1248599038,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 19106.4,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 19133,
+                "lastOldPresentationToDecisionMs": -70,
+                "oldToNewPresentationMs": 100,
+                "decisionToPresentationMs": 170,
+                "keyframeEndToPresentationMs": 127
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4870,
+            "firstDecodedMs": 770,
+            "node": "high",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 48,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 8664,
+            "firstDecodedMs": 7137,
+            "node": "low",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 77,
+            "observedFrames": 14,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 6625,
+            "firstDecodedMs": 5615,
+            "node": "high",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 145,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 48,
+              "maxGapMs": 167
+            },
+            "impaired": {
+              "frames": 23,
+              "maxGapMs": 3984
+            },
+            "recovery": {
+              "frames": 68,
+              "maxGapMs": 173
+            }
+          },
+          "minAudioPerSec": 39483,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 8674,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 1454,
+              "LossDrops": 181,
+              "QueueDrops": 692,
+              "RateWaits": 1247,
+              "Delivered": 581,
+              "Bytes": 146624,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 135
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 5632,
+              "ackMs": 5633
+            },
+            "restore": {
+              "requestedMs": 11759,
+              "ackMs": 11762
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 8161,
+                "link": "impair",
+                "linkAckToDecisionMs": 2528,
+                "pcCreatedMs": 797.5,
+                "pcConnectedEventMs": 945,
+                "subscribeSentMs": 931.5999999940395,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 8161.0999999940395,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8212,
+                  "completedWriteMs": 8212,
+                  "rtpTimestamp": 3099646135
+                },
+                "decisionToKeyframeStartMs": 51,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 9003.59999999404,
+                  "pc": 3,
+                  "framesDecoded": 54,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 843,
+                "keyframeEndToDecodeObservationMs": 792,
+                "firstPresentation": {
+                  "ms": 8999,
+                  "rtpTimestamp": 3099646135,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 8991.2,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 7533,
+                "lastOldPresentationToDecisionMs": 628,
+                "oldToNewPresentationMs": 1467,
+                "decisionToPresentationMs": 838,
+                "keyframeEndToPresentationMs": 788
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 17185,
+                "link": "restore",
+                "linkAckToDecisionMs": 5423,
+                "pcCreatedMs": 797.5,
+                "pcConnectedEventMs": 945,
+                "subscribeSentMs": 931.5999999940395,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 17185,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 17262,
+                  "completedWriteMs": 17262,
+                  "rtpTimestamp": 3100469725
+                },
+                "decisionToKeyframeStartMs": 77,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17395.59999999404,
+                  "pc": 3,
+                  "framesDecoded": 135,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 211,
+                "keyframeEndToDecodeObservationMs": 134,
+                "firstPresentation": {
+                  "ms": 17383,
+                  "rtpTimestamp": 3100469725,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17262.1,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17282,
+                "lastOldPresentationToDecisionMs": -96,
+                "oldToNewPresentationMs": 101,
+                "decisionToPresentationMs": 198,
+                "keyframeEndToPresentationMs": 121
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4833,
+            "firstDecodedMs": 765,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 48,
+            "observedFrames": 42,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 6126,
+            "firstDecodedMs": 4597,
+            "node": "low",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 78,
+            "observedFrames": 17,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7387,
+            "firstDecodedMs": 6363,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 153,
+            "observedFrames": 11,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 48,
+              "maxGapMs": 167
+            },
+            "impaired": {
+              "frames": 25,
+              "maxGapMs": 1467
+            },
+            "recovery": {
+              "frames": 76,
+              "maxGapMs": 170
+            }
+          },
+          "minAudioPerSec": 39509,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 6128,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 675,
+              "LossDrops": 84,
+              "QueueDrops": 183,
+              "RateWaits": 550,
+              "Delivered": 408,
+              "Bytes": 97712,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 128
+          }
+        }
+      ]
+    },
+    "reusePacketDiagnostic": {
+      "description": "Single instrumented packet-trace run of the reusable transport. The archived row contains the browser measurements, excluding packet dumps. This run is outside the paired comparison.",
+      "sourceLog": "parley-switch-diagnose.log",
+      "runCount": 1,
+      "runs": [
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 5954,
+              "ackMs": 5954
+            },
+            "restore": {
+              "requestedMs": 15857,
+              "ackMs": 15901
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 2,
+                "pc": 2,
+                "decisionMs": 8241.10000000894,
+                "link": "impair",
+                "linkAckToDecisionMs": 2287,
+                "pcCreatedMs": 872.3000000119209,
+                "pcConnectedEventMs": 1024,
+                "subscribeSentMs": 1007.6000000089407,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 8241.10000000894,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8288,
+                  "completedWriteMs": 8288,
+                  "rtpTimestamp": 2320660602
+                },
+                "decisionToKeyframeStartMs": 47,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 12667.40000000596,
+                  "pc": 2,
+                  "framesDecoded": 63,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 4426,
+                "keyframeEndToDecodeObservationMs": 4379,
+                "firstPresentation": {
+                  "ms": 12667,
+                  "rtpTimestamp": 2320678602,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 9888,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": false,
+                "lastOldPresentationMs": 12300,
+                "lastOldPresentationToDecisionMs": -4059,
+                "oldToNewPresentationMs": 367,
+                "decisionToPresentationMs": 4426,
+                "keyframeEndToPresentationMs": 4379
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 2,
+                "pc": 2,
+                "decisionMs": 20265,
+                "link": "restore",
+                "linkAckToDecisionMs": 4364,
+                "pcCreatedMs": 872.3000000119209,
+                "pcConnectedEventMs": 1024,
+                "subscribeSentMs": 1007.6000000089407,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 20265,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 20289,
+                  "completedWriteMs": 20289,
+                  "rtpTimestamp": 2321749512
+                },
+                "decisionToKeyframeStartMs": 24,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 20477.60000000894,
+                  "pc": 2,
+                  "framesDecoded": 134,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 213,
+                "keyframeEndToDecodeObservationMs": 188,
+                "firstPresentation": {
+                  "ms": 20434,
+                  "rtpTimestamp": 2321749512,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 20289.5,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 20352,
+                "lastOldPresentationToDecisionMs": -87,
+                "oldToNewPresentationMs": 83,
+                "decisionToPresentationMs": 169,
+                "keyframeEndToPresentationMs": 145
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 5079,
+            "firstDecodedMs": 1015,
+            "node": "high",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 50,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 9903,
+            "firstDecodedMs": 8385,
+            "node": "low",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 86,
+            "observedFrames": 9,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 6114,
+            "firstDecodedMs": 5095,
+            "node": "high",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 150,
+            "observedFrames": 11,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 50,
+              "maxGapMs": 170
+            },
+            "impaired": {
+              "frames": 20,
+              "maxGapMs": 1632
+            },
+            "recovery": {
+              "frames": 64,
+              "maxGapMs": 165
+            }
+          },
+          "minAudioPerSec": 40030,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 9946,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 1504,
+              "LossDrops": 188,
+              "QueueDrops": 652,
+              "RateWaits": 1299,
+              "Delivered": 664,
+              "Bytes": 173448,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 140
+          }
+        }
+      ]
+    },
+    "reuseForwardPaddingDiagnostic": {
+      "description": "One additional run of the padding-forwarding implementation with per-keyframe events and receiver snapshots. This diagnostic is separate from the three-run comparison.",
+      "sourceLog": "parley-switch-details.log",
+      "runCount": 1,
+      "runs": [
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6260,
+              "ackMs": 6260
+            },
+            "restore": {
+              "requestedMs": 10596,
+              "ackMs": 10631
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 7762.800000011921,
+                "link": "impair",
+                "linkAckToDecisionMs": 1503,
+                "pcCreatedMs": 1400.5,
+                "pcConnectedEventMs": 1564.9000000059605,
+                "subscribeSentMs": 1527.4000000059605,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 7763,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 7839,
+                  "completedWriteMs": 7839,
+                  "rtpTimestamp": 1237444891
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 76,
+                      "decisionToCompletedMs": 76,
+                      "rtpTimestamp": 1237444891,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 7762.9000000059605,
+                    "observedMs": 7763.70000000298,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 19,
+                        "pliCount": 0,
+                        "framesReceived": 48,
+                        "framesDecoded": 48,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 0.45195399999999997,
+                        "jitterBufferEmittedCount": 48
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 8020.20000000298,
+                    "observedMs": 8020.4000000059605,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 216.898,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 26,
+                        "pliCount": 0,
+                        "framesReceived": 48,
+                        "framesDecoded": 48,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 0.45195399999999997,
+                        "jitterBufferEmittedCount": 48
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 76,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 8032,
+                  "pc": 3,
+                  "framesDecoded": 49,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 269,
+                "keyframeEndToDecodeObservationMs": 193,
+                "firstPresentation": {
+                  "ms": 8020,
+                  "rtpTimestamp": 1237444891,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 8015.4,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 6537,
+                "lastOldPresentationToDecisionMs": 1226,
+                "oldToNewPresentationMs": 1483,
+                "decisionToPresentationMs": 257,
+                "keyframeEndToPresentationMs": 181
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 16787.20000000298,
+                "link": "restore",
+                "linkAckToDecisionMs": 6156,
+                "pcCreatedMs": 1400.5,
+                "pcConnectedEventMs": 1564.9000000059605,
+                "subscribeSentMs": 1527.4000000059605,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 16787.30000001192,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 16849,
+                  "completedWriteMs": 16849,
+                  "rtpTimestamp": 1238263891
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 61,
+                      "decisionToCompletedMs": 61,
+                      "rtpTimestamp": 1238263891,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 16787.20000000298,
+                    "observedMs": 16787.40000000596,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 8994.676,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 35,
+                        "pliCount": 0,
+                        "framesReceived": 127,
+                        "framesDecoded": 127,
+                        "keyFramesDecoded": 2,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 2.514999,
+                        "jitterBufferEmittedCount": 127
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 16970.40000000596,
+                    "observedMs": 16970.70000000298,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9176.817,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 35,
+                        "pliCount": 0,
+                        "framesReceived": 129,
+                        "framesDecoded": 128,
+                        "keyFramesDecoded": 3,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 2.530262,
+                        "jitterBufferEmittedCount": 128
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 61,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 16990.20000000298,
+                  "pc": 3,
+                  "framesDecoded": 129,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 203,
+                "keyframeEndToDecodeObservationMs": 142,
+                "firstPresentation": {
+                  "ms": 16970,
+                  "rtpTimestamp": 1238263891,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 16848.6,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 16871,
+                "lastOldPresentationToDecisionMs": -83,
+                "oldToNewPresentationMs": 100,
+                "decisionToPresentationMs": 183,
+                "keyframeEndToPresentationMs": 121
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4857,
+            "firstDecodedMs": 775,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 4336,
+            "firstDecodedMs": 2809,
+            "node": "low",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 64,
+            "observedFrames": 12,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7917,
+            "firstDecodedMs": 6897,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 145,
+            "observedFrames": 11,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 47,
+              "maxGapMs": 120
+            },
+            "impaired": {
+              "frames": 16,
+              "maxGapMs": 1483
+            },
+            "recovery": {
+              "frames": 81,
+              "maxGapMs": 119
+            }
+          },
+          "minAudioPerSec": 39068,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 4370,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 434,
+              "LossDrops": 54,
+              "QueueDrops": 90,
+              "RateWaits": 343,
+              "Delivered": 290,
+              "Bytes": 67824,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 124
+          }
+        }
+      ]
+    },
+    "headlessAudioCheck": {
+      "description": "Single validation run with the headless audio output disabled. Separate from the paired comparison.",
+      "sourceLog": "parley-switch-headless-audio.log",
+      "runCount": 1,
+      "runs": [
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6115,
+              "ackMs": 6115
+            },
+            "restore": {
+              "requestedMs": 11984,
+              "ackMs": 12010
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 8627,
+                "link": "impair",
+                "linkAckToDecisionMs": 2512,
+                "pcCreatedMs": 1230.5,
+                "pcConnectedEventMs": 1434.9000000059605,
+                "subscribeSentMs": 1363.9000000059605,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 8627.20000000298,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8714,
+                  "completedWriteMs": 8714,
+                  "rtpTimestamp": 2394564982
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 87,
+                      "decisionToCompletedMs": 87,
+                      "rtpTimestamp": 2394564982,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 8627,
+                    "observedMs": 8627.40000000596,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 44,
+                        "pliCount": 0,
+                        "framesReceived": 56,
+                        "framesDecoded": 56,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 1.8399969999999999,
+                        "jitterBufferEmittedCount": 56
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 8887.60000000894,
+                    "observedMs": 8887.70000000298,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 220.539,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 50,
+                        "pliCount": 0,
+                        "framesReceived": 56,
+                        "framesDecoded": 56,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 1.8399969999999999,
+                        "jitterBufferEmittedCount": 56
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 87,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 8898.40000000596,
+                  "pc": 3,
+                  "framesDecoded": 57,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 271,
+                "keyframeEndToDecodeObservationMs": 184,
+                "firstPresentation": {
+                  "ms": 8887,
+                  "rtpTimestamp": 2394564982,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 8882.5,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 8069,
+                "lastOldPresentationToDecisionMs": 558,
+                "oldToNewPresentationMs": 818,
+                "decisionToPresentationMs": 260,
+                "keyframeEndToPresentationMs": 173
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 17663.70000000298,
+                "link": "restore",
+                "linkAckToDecisionMs": 5654,
+                "pcCreatedMs": 1230.5,
+                "pcConnectedEventMs": 1434.9000000059605,
+                "subscribeSentMs": 1363.9000000059605,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 17663.70000000298,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 17716,
+                  "completedWriteMs": 17716,
+                  "rtpTimestamp": 2395383982
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 53,
+                      "decisionToCompletedMs": 53,
+                      "rtpTimestamp": 2395383982,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 17663.70000000298,
+                    "observedMs": 17663.79999999702,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 8991.989,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 63,
+                        "pliCount": 0,
+                        "framesReceived": 143,
+                        "framesDecoded": 142,
+                        "keyFramesDecoded": 2,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 4.866769,
+                        "jitterBufferEmittedCount": 142
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 17837.60000000894,
+                    "observedMs": 17837.79999999702,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9193.129,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 63,
+                        "pliCount": 0,
+                        "framesReceived": 146,
+                        "framesDecoded": 145,
+                        "keyFramesDecoded": 4,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 4.994638,
+                        "jitterBufferEmittedCount": 145
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 53,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17819.79999999702,
+                  "pc": 3,
+                  "framesDecoded": 145,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 156,
+                "keyframeEndToDecodeObservationMs": 103,
+                "firstPresentation": {
+                  "ms": 17837,
+                  "rtpTimestamp": 2395383982,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17716.6,
+                  "decoderProcessingMs": 1
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17737,
+                "lastOldPresentationToDecisionMs": -74,
+                "oldToNewPresentationMs": 100,
+                "decisionToPresentationMs": 174,
+                "keyframeEndToPresentationMs": 121
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4880,
+            "firstDecodedMs": 791,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 5868,
+            "firstDecodedMs": 4341,
+            "node": "low",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 85,
+            "observedFrames": 15,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7392,
+            "firstDecodedMs": 6369,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 161,
+            "observedFrames": 11,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 47,
+              "maxGapMs": 118
+            },
+            "impaired": {
+              "frames": 33,
+              "maxGapMs": 864
+            },
+            "recovery": {
+              "frames": 76,
+              "maxGapMs": 121
+            }
+          },
+          "minAudioPerSec": 41065,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 5893,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 543,
+              "LossDrops": 67,
+              "QueueDrops": 67,
+              "RateWaits": 416,
+              "Delivered": 409,
+              "Bytes": 89136,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 121
+          }
+        }
+      ]
+    },
+    "pairedReplacement": {
+      "description": "Paired control using the same SDK and browser configuration as the retained series, omitting layerSwitch on the camera subscription to force a new connection for each switch. The reuse-only VP8 forwarding code was revised during these runs; the binaries are not identical.",
+      "sourceLog": "parley-switch-paired-baseline.log",
+      "runCount": 3,
+      "runs": [
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6230,
+              "ackMs": 6231
+            },
+            "restore": {
+              "requestedMs": 11382,
+              "ackMs": 11438
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 2,
+                "pc": 4,
+                "decisionMs": 8719.90000000596,
+                "link": "impair",
+                "linkAckToDecisionMs": 2489,
+                "pcCreatedMs": 8722.70000000298,
+                "pcConnectedEventMs": 9118,
+                "subscribeSentMs": 8966.40000000596,
+                "decisionToPCCreateMs": 3,
+                "createToConnectedMs": 395,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 9216,
+                  "completedWriteMs": 9216,
+                  "rtpTimestamp": 1354341056
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 496,
+                      "decisionToCompletedMs": 496,
+                      "rtpTimestamp": 1354341056,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 8720,
+                    "observedMs": 8725.20000000298,
+                    "pc": 2,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 52,
+                        "pliCount": 0,
+                        "framesReceived": 52,
+                        "framesDecoded": 52,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 3.1084739999999997,
+                        "jitterBufferEmittedCount": 52
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 9298,
+                    "observedMs": 9298.5,
+                    "pc": 4,
+                    "reports": []
+                  }
+                },
+                "decisionToKeyframeStartMs": 496,
+                "connectedEventToKeyframeStartMs": 98,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 9324.5,
+                  "pc": 4,
+                  "framesDecoded": 1,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 605,
+                "keyframeEndToDecodeObservationMs": 109,
+                "firstPresentation": {
+                  "ms": 9298,
+                  "rtpTimestamp": 1354341056,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 9296.6,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 8065,
+                "lastOldPresentationToDecisionMs": 655,
+                "oldToNewPresentationMs": 1233,
+                "decisionToPresentationMs": 578,
+                "keyframeEndToPresentationMs": 82
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 4,
+                "pc": 5,
+                "decisionMs": 17415.20000000298,
+                "link": "restore",
+                "linkAckToDecisionMs": 5977,
+                "pcCreatedMs": 17417.70000000298,
+                "pcConnectedEventMs": 17562.70000000298,
+                "subscribeSentMs": 17542.5,
+                "decisionToPCCreateMs": 3,
+                "createToConnectedMs": 145,
+                "keyframe": {
+                  "id": "subscription-2",
+                  "firstPacketWrittenMs": 17614,
+                  "completedWriteMs": 17614,
+                  "rtpTimestamp": 723359252
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 199,
+                      "decisionToCompletedMs": 199,
+                      "rtpTimestamp": 723359252,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 17415.20000000298,
+                    "observedMs": 17420.20000000298,
+                    "pc": 4,
+                    "reports": [
+                      {
+                        "id": "report-2",
+                        "ssrcAlias": "ssrc-2",
+                        "statsSinceFirstReportMs": 8695.571,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 3,
+                        "pliCount": 0,
+                        "framesReceived": 77,
+                        "framesDecoded": 77,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 1.240786,
+                        "jitterBufferEmittedCount": 77
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 17616.79999999702,
+                    "observedMs": 17617.20000000298,
+                    "pc": 5,
+                    "reports": [
+                      {
+                        "id": "report-3",
+                        "ssrcAlias": "ssrc-3",
+                        "statsSinceFirstReportMs": 8887.342,
+                        "width": null,
+                        "height": null,
+                        "nackCount": 0,
+                        "pliCount": 0,
+                        "framesReceived": 0,
+                        "framesDecoded": 0,
+                        "keyFramesDecoded": 0,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 0,
+                        "jitterBufferEmittedCount": 0
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 199,
+                "connectedEventToKeyframeStartMs": 52,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17692.5,
+                  "pc": 5,
+                  "framesDecoded": 1,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 277,
+                "keyframeEndToDecodeObservationMs": 78,
+                "firstPresentation": {
+                  "ms": 17616,
+                  "rtpTimestamp": 723359252,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17614.6,
+                  "decoderProcessingMs": 1
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17316,
+                "lastOldPresentationToDecisionMs": 99,
+                "oldToNewPresentationMs": 301,
+                "decisionToPresentationMs": 201,
+                "keyframeEndToPresentationMs": 2
+              }
+            ],
+            "continuity": {
+              "samePlayer": false,
+              "sameTrack": false,
+              "attachmentChanges": 4,
+              "extraSubscriptions": 2
+            }
+          },
+          "baseline": {
+            "ms": 4884,
+            "firstDecodedMs": 771,
+            "node": "high",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 42,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 5151,
+            "firstDecodedMs": 3613,
+            "node": "low",
+            "pc": 4,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 19,
+            "observedFrames": 13,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7981,
+            "firstDecodedMs": 6946,
+            "node": "high",
+            "pc": 5,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 18,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 47,
+              "maxGapMs": 199
+            },
+            "impaired": {
+              "frames": 20,
+              "maxGapMs": 1233
+            },
+            "recovery": {
+              "frames": 75,
+              "maxGapMs": 384
+            }
+          },
+          "minAudioPerSec": 38707,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 5206,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 565,
+              "LossDrops": 70,
+              "QueueDrops": 133,
+              "RateWaits": 451,
+              "Delivered": 362,
+              "Bytes": 80356,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 123
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6229,
+              "ackMs": 6231
+            },
+            "restore": {
+              "requestedMs": 11623,
+              "ackMs": 11642
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 2,
+                "pc": 4,
+                "decisionMs": 8716.70000000298,
+                "link": "impair",
+                "linkAckToDecisionMs": 2486,
+                "pcCreatedMs": 8720.29999999702,
+                "pcConnectedEventMs": 9361.70000000298,
+                "subscribeSentMs": 9216.59999999404,
+                "decisionToPCCreateMs": 4,
+                "createToConnectedMs": 641,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 9380,
+                  "completedWriteMs": 9380,
+                  "rtpTimestamp": 1996237336
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 663,
+                      "decisionToCompletedMs": 663,
+                      "rtpTimestamp": 1996237336,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 8716.79999999702,
+                    "observedMs": 8723.5,
+                    "pc": 2,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 65,
+                        "pliCount": 0,
+                        "framesReceived": 51,
+                        "framesDecoded": 50,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 1,
+                        "jitterBufferDelaySeconds": 3.9932529999999997,
+                        "jitterBufferEmittedCount": 50
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 9453,
+                    "observedMs": 9453.70000000298,
+                    "pc": 4,
+                    "reports": []
+                  }
+                },
+                "decisionToKeyframeStartMs": 663,
+                "connectedEventToKeyframeStartMs": 18,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 9469.59999999404,
+                  "pc": 4,
+                  "framesDecoded": 1,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 753,
+                "keyframeEndToDecodeObservationMs": 90,
+                "firstPresentation": {
+                  "ms": 9453,
+                  "rtpTimestamp": 1996237336,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 9451.4,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 8449,
+                "lastOldPresentationToDecisionMs": 267,
+                "oldToNewPresentationMs": 1003,
+                "decisionToPresentationMs": 736,
+                "keyframeEndToPresentationMs": 73
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 4,
+                "pc": 5,
+                "decisionMs": 17670.20000000298,
+                "link": "restore",
+                "linkAckToDecisionMs": 6028,
+                "pcCreatedMs": 17672.59999999404,
+                "pcConnectedEventMs": 17827.5,
+                "subscribeSentMs": 17792.29999999702,
+                "decisionToPCCreateMs": 2,
+                "createToConnectedMs": 155,
+                "keyframe": {
+                  "id": "subscription-2",
+                  "firstPacketWrittenMs": 17884,
+                  "completedWriteMs": 17884,
+                  "rtpTimestamp": 1755153867
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 214,
+                      "decisionToCompletedMs": 214,
+                      "rtpTimestamp": 1755153867,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 17670.20000000298,
+                    "observedMs": 17675.09999999404,
+                    "pc": 4,
+                    "reports": [
+                      {
+                        "id": "report-2",
+                        "ssrcAlias": "ssrc-2",
+                        "statsSinceFirstReportMs": 8953.965,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 1,
+                        "pliCount": 0,
+                        "framesReceived": 83,
+                        "framesDecoded": 83,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 1.0625609999999999,
+                        "jitterBufferEmittedCount": 83
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 17888,
+                    "observedMs": 17888.59999999404,
+                    "pc": 5,
+                    "reports": [
+                      {
+                        "id": "report-3",
+                        "ssrcAlias": "ssrc-3",
+                        "statsSinceFirstReportMs": 9170.133,
+                        "width": null,
+                        "height": null,
+                        "nackCount": 0,
+                        "pliCount": 0,
+                        "framesReceived": 1,
+                        "framesDecoded": 0,
+                        "keyFramesDecoded": 0,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 4.2999999999999995e-05,
+                        "jitterBufferEmittedCount": 1
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 214,
+                "connectedEventToKeyframeStartMs": 57,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17938,
+                  "pc": 5,
+                  "framesDecoded": 1,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 268,
+                "keyframeEndToDecodeObservationMs": 54,
+                "firstPresentation": {
+                  "ms": 17888,
+                  "rtpTimestamp": 1755153867,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17886,
+                  "decoderProcessingMs": 1
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17587,
+                "lastOldPresentationToDecisionMs": 84,
+                "oldToNewPresentationMs": 301,
+                "decisionToPresentationMs": 217,
+                "keyframeEndToPresentationMs": 3
+              }
+            ],
+            "continuity": {
+              "samePlayer": false,
+              "sameTrack": false,
+              "attachmentChanges": 4,
+              "extraSubscriptions": 2
+            }
+          },
+          "baseline": {
+            "ms": 4883,
+            "firstDecodedMs": 769,
+            "node": "high",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 5392,
+            "firstDecodedMs": 3858,
+            "node": "low",
+            "pc": 4,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 22,
+            "observedFrames": 16,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7975,
+            "firstDecodedMs": 6946,
+            "node": "high",
+            "pc": 5,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 18,
+            "observedFrames": 11,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 47,
+              "maxGapMs": 167
+            },
+            "impaired": {
+              "frames": 23,
+              "maxGapMs": 1696
+            },
+            "recovery": {
+              "frames": 79,
+              "maxGapMs": 301
+            }
+          },
+          "minAudioPerSec": 39725,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 5410,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 568,
+              "LossDrops": 71,
+              "QueueDrops": 127,
+              "RateWaits": 443,
+              "Delivered": 370,
+              "Bytes": 81344,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 120
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6066,
+              "ackMs": 6067
+            },
+            "restore": {
+              "requestedMs": 11218,
+              "ackMs": 11246
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 2,
+                "pc": 4,
+                "decisionMs": 8568.5,
+                "link": "impair",
+                "linkAckToDecisionMs": 2502,
+                "pcCreatedMs": 8571.60000000894,
+                "pcConnectedEventMs": 8893.90000000596,
+                "subscribeSentMs": 8745.60000000894,
+                "decisionToPCCreateMs": 3,
+                "createToConnectedMs": 322,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8903,
+                  "completedWriteMs": 8903,
+                  "rtpTimestamp": 2309106419
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 334,
+                      "decisionToCompletedMs": 334,
+                      "rtpTimestamp": 2309106419,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 8568.60000000894,
+                    "observedMs": 8574.10000000894,
+                    "pc": 2,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 54,
+                        "pliCount": 0,
+                        "framesReceived": 52,
+                        "framesDecoded": 50,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 1,
+                        "jitterBufferDelaySeconds": 1.340975,
+                        "jitterBufferEmittedCount": 50
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 8970.70000000298,
+                    "observedMs": 8971.20000000298,
+                    "pc": 4,
+                    "reports": []
+                  }
+                },
+                "decisionToKeyframeStartMs": 334,
+                "connectedEventToKeyframeStartMs": 9,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 9000,
+                  "pc": 4,
+                  "framesDecoded": 1,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 432,
+                "keyframeEndToDecodeObservationMs": 97,
+                "firstPresentation": {
+                  "ms": 8970,
+                  "rtpTimestamp": 2309106419,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 8969.6,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 7770,
+                "lastOldPresentationToDecisionMs": 798,
+                "oldToNewPresentationMs": 1200,
+                "decisionToPresentationMs": 402,
+                "keyframeEndToPresentationMs": 68
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "replaced",
+                "previousPC": 4,
+                "pc": 5,
+                "decisionMs": 17192.90000000596,
+                "link": "restore",
+                "linkAckToDecisionMs": 5947,
+                "pcCreatedMs": 17196.10000000894,
+                "pcConnectedEventMs": 17337.10000000894,
+                "subscribeSentMs": 17320.60000000894,
+                "decisionToPCCreateMs": 3,
+                "createToConnectedMs": 141,
+                "keyframe": {
+                  "id": "subscription-2",
+                  "firstPacketWrittenMs": 17410,
+                  "completedWriteMs": 17410,
+                  "rtpTimestamp": 1148620975
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 217,
+                      "decisionToCompletedMs": 217,
+                      "rtpTimestamp": 1148620975,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 17192.90000000596,
+                    "observedMs": 17199,
+                    "pc": 4,
+                    "reports": [
+                      {
+                        "id": "report-2",
+                        "ssrcAlias": "ssrc-2",
+                        "statsSinceFirstReportMs": 8624.562,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 5,
+                        "pliCount": 0,
+                        "framesReceived": 73,
+                        "framesDecoded": 72,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 2,
+                        "jitterBufferDelaySeconds": 0.6419739999999999,
+                        "jitterBufferEmittedCount": 72
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 17412.60000000894,
+                    "observedMs": 17413.20000000298,
+                    "pc": 5,
+                    "reports": [
+                      {
+                        "id": "report-3",
+                        "ssrcAlias": "ssrc-3",
+                        "statsSinceFirstReportMs": 8816.187,
+                        "width": null,
+                        "height": null,
+                        "nackCount": 0,
+                        "pliCount": 0,
+                        "framesReceived": 0,
+                        "framesDecoded": 0,
+                        "keyFramesDecoded": 0,
+                        "framesDropped": 0,
+                        "jitterBufferDelaySeconds": 0,
+                        "jitterBufferEmittedCount": 0
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 217,
+                "connectedEventToKeyframeStartMs": 73,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17455.60000000894,
+                  "pc": 5,
+                  "framesDecoded": 1,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 263,
+                "keyframeEndToDecodeObservationMs": 46,
+                "firstPresentation": {
+                  "ms": 17412,
+                  "rtpTimestamp": 1148620975,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17410.3,
+                  "decoderProcessingMs": 1
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17118,
+                "lastOldPresentationToDecisionMs": 75,
+                "oldToNewPresentationMs": 294,
+                "decisionToPresentationMs": 219,
+                "keyframeEndToPresentationMs": 2
+              }
+            ],
+            "continuity": {
+              "samePlayer": false,
+              "sameTrack": false,
+              "attachmentChanges": 4,
+              "extraSubscriptions": 2
+            }
+          },
+          "baseline": {
+            "ms": 4876,
+            "firstDecodedMs": 769,
+            "node": "high",
+            "pc": 2,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 5151,
+            "firstDecodedMs": 3610,
+            "node": "low",
+            "pc": 4,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 13,
+            "observedFrames": 9,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7936,
+            "firstDecodedMs": 6909,
+            "node": "high",
+            "pc": 5,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 18,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 46,
+              "maxGapMs": 229
+            },
+            "impaired": {
+              "frames": 12,
+              "maxGapMs": 1485
+            },
+            "recovery": {
+              "frames": 77,
+              "maxGapMs": 318
+            }
+          },
+          "minAudioPerSec": 38392,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 5179,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 570,
+              "LossDrops": 71,
+              "QueueDrops": 139,
+              "RateWaits": 456,
+              "Delivered": 360,
+              "Bytes": 80808,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 125
+          }
+        }
+      ]
+    },
+    "retained": {
+      "description": "Switches VP8 layers on the same peer connection, outbound SSRC and remote media track. Pure padding packets retain their sequence numbers, carry one padding byte and use the most recent video timestamp. The keyframe collector tolerates reordered padding.",
+      "sourceLog": "parley-switch-final.log",
+      "runCount": 3,
+      "runs": [
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6008,
+              "ackMs": 6009
+            },
+            "restore": {
+              "requestedMs": 11932,
+              "ackMs": 11973
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 8496.29999999702,
+                "link": "impair",
+                "linkAckToDecisionMs": 2487,
+                "pcCreatedMs": 1125.5999999940395,
+                "pcConnectedEventMs": 1278.0999999940395,
+                "subscribeSentMs": 1250.5,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 8496.59999999404,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8545,
+                  "completedWriteMs": 8545,
+                  "rtpTimestamp": 1596336481
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 49,
+                      "decisionToCompletedMs": 49,
+                      "rtpTimestamp": 1596336481,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 8496.39999999106,
+                    "observedMs": 8496.79999999702,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 60,
+                        "pliCount": 0,
+                        "framesReceived": 57,
+                        "framesDecoded": 55,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 2,
+                        "jitterBufferDelaySeconds": 4.471559,
+                        "jitterBufferEmittedCount": 55
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 8733.199999988079,
+                    "observedMs": 8733.5,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 210.133,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 67,
+                        "pliCount": 0,
+                        "framesReceived": 59,
+                        "framesDecoded": 57,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 2,
+                        "jitterBufferDelaySeconds": 6.250528999999999,
+                        "jitterBufferEmittedCount": 57
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 49,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 8758.29999999702,
+                  "pc": 3,
+                  "framesDecoded": 58,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 262,
+                "keyframeEndToDecodeObservationMs": 213,
+                "firstPresentation": {
+                  "ms": 8733,
+                  "rtpTimestamp": 1596336481,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 8713.3,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 8684,
+                "lastOldPresentationToDecisionMs": -188,
+                "oldToNewPresentationMs": 49,
+                "decisionToPresentationMs": 237,
+                "keyframeEndToPresentationMs": 188
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 17531.39999999106,
+                "link": "restore",
+                "linkAckToDecisionMs": 5558,
+                "pcCreatedMs": 1125.5999999940395,
+                "pcConnectedEventMs": 1278.0999999940395,
+                "subscribeSentMs": 1250.5,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 17531.5,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 17560,
+                  "completedWriteMs": 17560,
+                  "rtpTimestamp": 1597151161
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 28,
+                      "decisionToCompletedMs": 28,
+                      "rtpTimestamp": 1597151161,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 17531.39999999106,
+                    "observedMs": 17531.69999998808,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9035.455,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 73,
+                        "pliCount": 0,
+                        "framesReceived": 139,
+                        "framesDecoded": 137,
+                        "keyFramesDecoded": 2,
+                        "framesDropped": 2,
+                        "jitterBufferDelaySeconds": 8.629282,
+                        "jitterBufferEmittedCount": 137
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 17615.59999999404,
+                    "observedMs": 17616.09999999404,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9093.965,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 73,
+                        "pliCount": 0,
+                        "framesReceived": 141,
+                        "framesDecoded": 138,
+                        "keyFramesDecoded": 3,
+                        "framesDropped": 2,
+                        "jitterBufferDelaySeconds": 8.629316,
+                        "jitterBufferEmittedCount": 138
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 28,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17641.19999998808,
+                  "pc": 3,
+                  "framesDecoded": 139,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 110,
+                "keyframeEndToDecodeObservationMs": 81,
+                "firstPresentation": {
+                  "ms": 17602,
+                  "rtpTimestamp": 1597151161,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17560.3,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17548,
+                "lastOldPresentationToDecisionMs": -16,
+                "oldToNewPresentationMs": 54,
+                "decisionToPresentationMs": 71,
+                "keyframeEndToPresentationMs": 42
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4880,
+            "firstDecodedMs": 773,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 42,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 5923,
+            "firstDecodedMs": 4377,
+            "node": "low",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 80,
+            "observedFrames": 15,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 7473,
+            "firstDecodedMs": 6440,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 157,
+            "observedFrames": 10,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 46,
+              "maxGapMs": 202
+            },
+            "impaired": {
+              "frames": 28,
+              "maxGapMs": 568
+            },
+            "recovery": {
+              "frames": 77,
+              "maxGapMs": 174
+            }
+          },
+          "minAudioPerSec": 40760,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 5963,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 558,
+              "LossDrops": 69,
+              "QueueDrops": 80,
+              "RateWaits": 430,
+              "Delivered": 409,
+              "Bytes": 90484,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 121
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6248,
+              "ackMs": 6249
+            },
+            "restore": {
+              "requestedMs": 13473,
+              "ackMs": 13516
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 9717.5,
+                "link": "impair",
+                "linkAckToDecisionMs": 3469,
+                "pcCreatedMs": 1334.7000000029802,
+                "pcConnectedEventMs": 1488,
+                "subscribeSentMs": 1459.7999999970198,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 9717.70000000298,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 9766,
+                  "completedWriteMs": 9766,
+                  "rtpTimestamp": 2511374487
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 49,
+                      "decisionToCompletedMs": 49,
+                      "rtpTimestamp": 2511374487,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": null
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 9717.59999999404,
+                    "observedMs": 9718,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 70,
+                        "pliCount": 0,
+                        "framesReceived": 56,
+                        "framesDecoded": 55,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 3,
+                        "jitterBufferDelaySeconds": 3.031306,
+                        "jitterBufferEmittedCount": 55
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 11057.20000000298,
+                    "observedMs": 11057.70000000298,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 1295.187,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 120,
+                        "pliCount": 0,
+                        "framesReceived": 56,
+                        "framesDecoded": 55,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 3,
+                        "jitterBufferDelaySeconds": 3.031306,
+                        "jitterBufferEmittedCount": 55
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 49,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 11064.59999999404,
+                  "pc": 3,
+                  "framesDecoded": 57,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 1347,
+                "keyframeEndToDecodeObservationMs": 1298,
+                "firstPresentation": {
+                  "ms": 11057,
+                  "rtpTimestamp": 2511396987,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 10202.1,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": false,
+                "lastOldPresentationMs": 9191,
+                "lastOldPresentationToDecisionMs": 526,
+                "oldToNewPresentationMs": 1866,
+                "decisionToPresentationMs": 1339,
+                "keyframeEndToPresentationMs": 1291
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 18748.20000000298,
+                "link": "restore",
+                "linkAckToDecisionMs": 5232,
+                "pcCreatedMs": 1334.7000000029802,
+                "pcConnectedEventMs": 1488,
+                "subscribeSentMs": 1459.7999999970198,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 18748.39999999106,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 18825,
+                  "completedWriteMs": 18825,
+                  "rtpTimestamp": 2512197807
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 77,
+                      "decisionToCompletedMs": 77,
+                      "rtpTimestamp": 2512197807,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 18748.20000000298,
+                    "observedMs": 18748.39999999106,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9031.162,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 138,
+                        "pliCount": 0,
+                        "framesReceived": 140,
+                        "framesDecoded": 133,
+                        "keyFramesDecoded": 2,
+                        "framesDropped": 9,
+                        "jitterBufferDelaySeconds": 7.2311559999999995,
+                        "jitterBufferEmittedCount": 133
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 18922.29999999702,
+                    "observedMs": 18922.70000000298,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9195.824,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 138,
+                        "pliCount": 0,
+                        "framesReceived": 142,
+                        "framesDecoded": 135,
+                        "keyFramesDecoded": 4,
+                        "framesDropped": 9,
+                        "jitterBufferDelaySeconds": 7.316535999999999,
+                        "jitterBufferEmittedCount": 135
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 77,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 18912.79999999702,
+                  "pc": 3,
+                  "framesDecoded": 135,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 165,
+                "keyframeEndToDecodeObservationMs": 88,
+                "firstPresentation": {
+                  "ms": 18922,
+                  "rtpTimestamp": 2512197807,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 18825,
+                  "decoderProcessingMs": 1
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 18820,
+                "lastOldPresentationToDecisionMs": -72,
+                "oldToNewPresentationMs": 102,
+                "decisionToPresentationMs": 174,
+                "keyframeEndToPresentationMs": 97
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4911,
+            "firstDecodedMs": 786,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 48,
+            "observedFrames": 42,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 7224,
+            "firstDecodedMs": 5678,
+            "node": "low",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 79,
+            "observedFrames": 17,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 6953,
+            "firstDecodedMs": 5930,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 151,
+            "observedFrames": 11,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 48,
+              "maxGapMs": 171
+            },
+            "impaired": {
+              "frames": 25,
+              "maxGapMs": 1866
+            },
+            "recovery": {
+              "frames": 72,
+              "maxGapMs": 165
+            }
+          },
+          "minAudioPerSec": 39463,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 7266,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 1037,
+              "LossDrops": 129,
+              "QueueDrops": 382,
+              "RateWaits": 879,
+              "Delivered": 526,
+              "Bytes": 122788,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 135
+          }
+        },
+        {
+          "path": "downlink",
+          "mode": "auto",
+          "timeline": {
+            "impair": {
+              "requestedMs": 6133,
+              "ackMs": 6134
+            },
+            "restore": {
+              "requestedMs": 11294,
+              "ackMs": 11328
+            },
+            "nodeClockErrorMs": 2,
+            "switches": [
+              {
+                "from": "high",
+                "to": "low",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 8622.39999999106,
+                "link": "impair",
+                "linkAckToDecisionMs": 2488,
+                "pcCreatedMs": 1236.199999988079,
+                "pcConnectedEventMs": 1398.8999999910593,
+                "subscribeSentMs": 1367.3999999910593,
+                "setLayerRequest": 1,
+                "setLayerSentMs": 8622.699999988079,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 8723,
+                  "completedWriteMs": 8723,
+                  "rtpTimestamp": 815891143
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 101,
+                      "decisionToCompletedMs": 101,
+                      "rtpTimestamp": 815891143,
+                      "width": 320,
+                      "height": 180,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 8622.5,
+                    "observedMs": 8622.79999999702,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 0.0,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 50,
+                        "pliCount": 0,
+                        "framesReceived": 53,
+                        "framesDecoded": 52,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 1,
+                        "jitterBufferDelaySeconds": 1.7260769999999999,
+                        "jitterBufferEmittedCount": 52
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 8866.199999988079,
+                    "observedMs": 8866.39999999106,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 210.895,
+                        "width": 640,
+                        "height": 360,
+                        "nackCount": 56,
+                        "pliCount": 0,
+                        "framesReceived": 53,
+                        "framesDecoded": 52,
+                        "keyFramesDecoded": 1,
+                        "framesDropped": 1,
+                        "jitterBufferDelaySeconds": 1.7260769999999999,
+                        "jitterBufferEmittedCount": 52
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 101,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 8883.79999999702,
+                  "pc": 3,
+                  "framesDecoded": 53,
+                  "width": 320,
+                  "height": 180
+                },
+                "decisionToDecodeObservationMs": 261,
+                "keyframeEndToDecodeObservationMs": 161,
+                "firstPresentation": {
+                  "ms": 8866,
+                  "rtpTimestamp": 815891143,
+                  "width": 320,
+                  "height": 180,
+                  "receiveTimeMs": 8852.1,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 8065,
+                "lastOldPresentationToDecisionMs": 557,
+                "oldToNewPresentationMs": 801,
+                "decisionToPresentationMs": 244,
+                "keyframeEndToPresentationMs": 143
+              },
+              {
+                "from": "low",
+                "to": "high",
+                "origin": "sdk",
+                "transport": "reused",
+                "previousPC": 3,
+                "pc": 3,
+                "decisionMs": 17661,
+                "link": "restore",
+                "linkAckToDecisionMs": 6333,
+                "pcCreatedMs": 1236.199999988079,
+                "pcConnectedEventMs": 1398.8999999910593,
+                "subscribeSentMs": 1367.3999999910593,
+                "setLayerRequest": 2,
+                "setLayerSentMs": 17661,
+                "decisionToPCCreateMs": null,
+                "createToConnectedMs": null,
+                "keyframe": {
+                  "id": "subscription-1",
+                  "firstPacketWrittenMs": 17732,
+                  "completedWriteMs": 17732,
+                  "rtpTimestamp": 816710143
+                },
+                "targetKeyframesBeforePresentation": {
+                  "count": 1,
+                  "frames": [
+                    {
+                      "decisionToFirstPacketMs": 71,
+                      "decisionToCompletedMs": 71,
+                      "rtpTimestamp": 816710143,
+                      "width": 640,
+                      "height": 360,
+                      "decisionBoundaryUncertain": false,
+                      "presentationBoundaryUncertain": false
+                    }
+                  ],
+                  "firstPresentedMatchOrdinal": 1
+                },
+                "inbound": {
+                  "atDecision": {
+                    "requestedMs": 17661,
+                    "observedMs": 17661.19999998808,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9038.903,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 62,
+                        "pliCount": 0,
+                        "framesReceived": 137,
+                        "framesDecoded": 136,
+                        "keyFramesDecoded": 2,
+                        "framesDropped": 2,
+                        "jitterBufferDelaySeconds": 4.2335199999999995,
+                        "jitterBufferEmittedCount": 136
+                      }
+                    ]
+                  },
+                  "atFirstPresentation": {
+                    "requestedMs": 17864.5,
+                    "observedMs": 17864.59999999404,
+                    "pc": 3,
+                    "reports": [
+                      {
+                        "id": "report-1",
+                        "ssrcAlias": "ssrc-1",
+                        "statsSinceFirstReportMs": 9202.497,
+                        "width": 320,
+                        "height": 180,
+                        "nackCount": 62,
+                        "pliCount": 0,
+                        "framesReceived": 140,
+                        "framesDecoded": 137,
+                        "keyFramesDecoded": 3,
+                        "framesDropped": 2,
+                        "jitterBufferDelaySeconds": 4.253114,
+                        "jitterBufferEmittedCount": 137
+                      }
+                    ]
+                  }
+                },
+                "decisionToKeyframeStartMs": 71,
+                "connectedEventToKeyframeStartMs": null,
+                "keyframeWriteSpanMs": 0,
+                "decodedStats": {
+                  "observedMs": 17877.79999999702,
+                  "pc": 3,
+                  "framesDecoded": 138,
+                  "width": 640,
+                  "height": 360
+                },
+                "decisionToDecodeObservationMs": 217,
+                "keyframeEndToDecodeObservationMs": 145,
+                "firstPresentation": {
+                  "ms": 17864,
+                  "rtpTimestamp": 816710143,
+                  "width": 640,
+                  "height": 360,
+                  "receiveTimeMs": 17732.5,
+                  "decoderProcessingMs": 0
+                },
+                "presentedKeyframeTimestampMatch": true,
+                "lastOldPresentationMs": 17764,
+                "lastOldPresentationToDecisionMs": -103,
+                "oldToNewPresentationMs": 101,
+                "decisionToPresentationMs": 203,
+                "keyframeEndToPresentationMs": 132
+              }
+            ],
+            "continuity": {
+              "samePlayer": true,
+              "sameTrack": true,
+              "attachmentChanges": 0,
+              "extraSubscriptions": 0
+            }
+          },
+          "baseline": {
+            "ms": 4894,
+            "firstDecodedMs": 794,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 47,
+            "observedFrames": 41,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "low": {
+            "ms": 5160,
+            "firstDecodedMs": 3634,
+            "node": "low",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 320,
+            "height": 180,
+            "frames": 71,
+            "observedFrames": 15,
+            "confirmed": "low",
+            "preference": "auto"
+          },
+          "recovery": {
+            "ms": 8195,
+            "firstDecodedMs": 7164,
+            "node": "high",
+            "pc": 3,
+            "publisherPath": "direct",
+            "subscriberPath": "relay",
+            "publisherICE": {
+              "path": "direct",
+              "state": "succeeded",
+              "local": {
+                "type": "prflx",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "all"
+            },
+            "subscriberICE": {
+              "path": "relay",
+              "state": "succeeded",
+              "local": {
+                "type": "relay",
+                "protocol": "udp"
+              },
+              "remote": {
+                "type": "host",
+                "protocol": "udp"
+              },
+              "policy": "relay"
+            },
+            "width": 640,
+            "height": 360,
+            "frames": 155,
+            "observedFrames": 11,
+            "confirmed": "high",
+            "preference": "auto"
+          },
+          "presentation": {
+            "baseline": {
+              "frames": 47,
+              "maxGapMs": 151
+            },
+            "impaired": {
+              "frames": 23,
+              "maxGapMs": 1318
+            },
+            "recovery": {
+              "frames": 83,
+              "maxGapMs": 119
+            }
+          },
+          "minAudioPerSec": 37539,
+          "link": {
+            "dropEvery": 8,
+            "durationMs": 5194,
+            "jitterMs": [
+              5,
+              35
+            ],
+            "maxQueueMs": 200,
+            "metrics": {
+              "Offered": 503,
+              "LossDrops": 62,
+              "QueueDrops": 73,
+              "RateWaits": 404,
+              "Delivered": 368,
+              "Bytes": 81044,
+              "Errors": 0
+            },
+            "targetKbps": 144,
+            "actualKbps": 125
+          }
+        }
+      ]
+    }
+  }
+}

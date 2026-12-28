@@ -1,0 +1,752 @@
+{
+  "scope": "Local development workstation, synthesized media and rosters, no devices or production data",
+  "keyframeRequest": {
+    "path": "Pion publisher and receiver via Parley, low RID",
+    "deadlineMs": 1000,
+    "beforeTimeouts": 3,
+    "beforeAttempts": 3,
+    "afterPublisherReceivedRepairRequestMs": [
+      175.957125,
+      176.913958,
+      172.398709,
+      174.368958,
+      175.167375,
+      163.116791,
+      172.524208,
+      172.88575,
+      172.33425,
+      172.6405
+    ]
+  },
+  "negotiationQueue": {
+    "cameraTracks": 20,
+    "microphoneTracks": 1,
+    "maxConcurrent": 4,
+    "microphoneWaveBefore": 6,
+    "microphoneWaveAfter": 1
+  },
+  "reactQualityControls": {
+    "browser": "Chromium 161.0.8219.4",
+    "participants": 100,
+    "remoteCameras": 99,
+    "runsByCpuSlowdown": {
+      "1": [
+        {
+          "mode": "before",
+          "snapshots": 40,
+          "qualityRenders": 3980,
+          "medianMs": 1.1000000089406967,
+          "p95Ms": 1.5
+        },
+        {
+          "mode": "after",
+          "snapshots": 40,
+          "qualityRenders": 20,
+          "medianMs": 0.9000000059604645,
+          "p95Ms": 1.2999999970197678
+        },
+        {
+          "mode": "after",
+          "snapshots": 40,
+          "qualityRenders": 20,
+          "medianMs": 0.9000000059604645,
+          "p95Ms": 1.2999999970197678
+        },
+        {
+          "mode": "before",
+          "snapshots": 40,
+          "qualityRenders": 3980,
+          "medianMs": 1.300000011920929,
+          "p95Ms": 1.7000000029802322
+        },
+        {
+          "mode": "before",
+          "snapshots": 40,
+          "qualityRenders": 3980,
+          "medianMs": 1.199999988079071,
+          "p95Ms": 1.5999999940395355
+        },
+        {
+          "mode": "after",
+          "snapshots": 40,
+          "qualityRenders": 20,
+          "medianMs": 0.7999999970197678,
+          "p95Ms": 1.0999999940395355
+        }
+      ],
+      "6": [
+        {
+          "mode": "before",
+          "snapshots": 40,
+          "qualityRenders": 3980,
+          "medianMs": 5.800000011920929,
+          "p95Ms": 8.5
+        },
+        {
+          "mode": "after",
+          "snapshots": 40,
+          "qualityRenders": 20,
+          "medianMs": 6.200000002980232,
+          "p95Ms": 10.200000002980232
+        },
+        {
+          "mode": "after",
+          "snapshots": 40,
+          "qualityRenders": 20,
+          "medianMs": 4.5999999940395355,
+          "p95Ms": 7
+        },
+        {
+          "mode": "before",
+          "snapshots": 40,
+          "qualityRenders": 3980,
+          "medianMs": 7.700000002980232,
+          "p95Ms": 11.200000002980232
+        },
+        {
+          "mode": "before",
+          "snapshots": 40,
+          "qualityRenders": 3980,
+          "medianMs": 7.399999991059303,
+          "p95Ms": 10.900000005960464
+        },
+        {
+          "mode": "after",
+          "snapshots": 40,
+          "qualityRenders": 20,
+          "medianMs": 5.5,
+          "p95Ms": 8
+        }
+      ]
+    }
+  },
+  "deckRoomDetail": {
+    "participants": 100,
+    "publications": 200,
+    "subscriptions": 300,
+    "connectionsPerPageAfter": 20,
+    "timing": "Click to second requestAnimationFrame, not media latency",
+    "samples": {
+      "before": [
+        {
+          "domElements": 1761,
+          "subscriptionRows": 300,
+          "clickToSecondAnimationFrameMs": 100
+        },
+        {
+          "domElements": 1763,
+          "subscriptionRows": 300,
+          "clickToSecondAnimationFrameMs": 119
+        },
+        {
+          "domElements": 1763,
+          "subscriptionRows": 300,
+          "clickToSecondAnimationFrameMs": 118
+        },
+        {
+          "domElements": 1763,
+          "subscriptionRows": 300,
+          "clickToSecondAnimationFrameMs": 118
+        },
+        {
+          "domElements": 1763,
+          "subscriptionRows": 300,
+          "clickToSecondAnimationFrameMs": 113
+        }
+      ],
+      "after": [
+        {
+          "domElements": 407,
+          "subscriptionRows": 60,
+          "clickToSecondAnimationFrameMs": 94
+        },
+        {
+          "domElements": 409,
+          "subscriptionRows": 60,
+          "clickToSecondAnimationFrameMs": 96
+        },
+        {
+          "domElements": 409,
+          "subscriptionRows": 60,
+          "clickToSecondAnimationFrameMs": 85
+        },
+        {
+          "domElements": 409,
+          "subscriptionRows": 60,
+          "clickToSecondAnimationFrameMs": 88
+        },
+        {
+          "domElements": 409,
+          "subscriptionRows": 60,
+          "clickToSecondAnimationFrameMs": 86
+        }
+      ]
+    },
+    "roomListFetchesAfterUserLink": {
+      "before": 1,
+      "after": 0
+    }
+  },
+  "weakNetworkPresentation": {
+    "environment": "Same-host Chromium with synthetic sources. Shaped path uses local TURN/UDP. ICE candidates on both paths are checked for loopback. No physical display, loudspeaker or device measured.",
+    "measurement": "Video frame presentation times, including across receiver element replacement. Each gap is assigned to the phase of the later frame. Low and recovery firstDecodedMs require repeated decoder progress and are relative to the start of the respective layer check. Audio is received samples minus concealed samples per second.",
+    "decision": "Retained the original two-window downgrade decision. A trial allowed a previously decoding high camera to downgrade after one window with no new frames, at least 25 expected packets and at least 8 percent loss. It did not shorten the median longest presentation gap under the same downstream impairment.",
+    "retainedDownlinkAuto": [
+      {
+        "path": "downlink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 47,
+            "maxGapMs": 149
+          },
+          "impaired": {
+            "frames": 22,
+            "maxGapMs": 1714
+          },
+          "recovery": {
+            "frames": 74,
+            "maxGapMs": 292
+          }
+        },
+        "minAudioPerSec": 40002,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 5654,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 691,
+            "LossDrops": 86,
+            "QueueDrops": 217,
+            "RateWaits": 531,
+            "Delivered": 388,
+            "Bytes": 81960,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 116
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 3836,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 6637,
+          "width": 640,
+          "height": 360
+        }
+      },
+      {
+        "path": "downlink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 44,
+            "maxGapMs": 200
+          },
+          "impaired": {
+            "frames": 30,
+            "maxGapMs": 1631
+          },
+          "recovery": {
+            "frames": 68,
+            "maxGapMs": 292
+          }
+        },
+        "minAudioPerSec": 38812,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 6448,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 716,
+            "LossDrops": 89,
+            "QueueDrops": 196,
+            "RateWaits": 545,
+            "Delivered": 431,
+            "Bytes": 95152,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 118
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 4886,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 5866,
+          "width": 640,
+          "height": 360
+        }
+      },
+      {
+        "path": "downlink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 46,
+            "maxGapMs": 203
+          },
+          "impaired": {
+            "frames": 17,
+            "maxGapMs": 1560
+          },
+          "recovery": {
+            "frames": 100,
+            "maxGapMs": 249
+          }
+        },
+        "minAudioPerSec": 38895,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 4369,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 390,
+            "LossDrops": 48,
+            "QueueDrops": 52,
+            "RateWaits": 284,
+            "Delivered": 290,
+            "Bytes": 61992,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 114
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 2800,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 8903,
+          "width": 640,
+          "height": 360
+        }
+      }
+    ],
+    "rejectedTrialDownlinkAuto": [
+      {
+        "path": "downlink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 47,
+            "maxGapMs": 168
+          },
+          "impaired": {
+            "frames": 19,
+            "maxGapMs": 1891
+          },
+          "recovery": {
+            "frames": 78,
+            "maxGapMs": 251
+          }
+        },
+        "minAudioPerSec": 37992,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 5161,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 560,
+            "LossDrops": 70,
+            "QueueDrops": 139,
+            "RateWaits": 439,
+            "Delivered": 351,
+            "Bytes": 78948,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 122
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 3599,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 6915,
+          "width": 640,
+          "height": 360
+        }
+      },
+      {
+        "path": "downlink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 44,
+            "maxGapMs": 202
+          },
+          "impaired": {
+            "frames": 19,
+            "maxGapMs": 2307
+          },
+          "recovery": {
+            "frames": 79,
+            "maxGapMs": 306
+          }
+        },
+        "minAudioPerSec": 40852,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 5440,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 652,
+            "LossDrops": 81,
+            "QueueDrops": 199,
+            "RateWaits": 514,
+            "Delivered": 372,
+            "Bytes": 80232,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 118
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 3846,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 6907,
+          "width": 640,
+          "height": 360
+        }
+      },
+      {
+        "path": "downlink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 47,
+            "maxGapMs": 150
+          },
+          "impaired": {
+            "frames": 16,
+            "maxGapMs": 1918
+          },
+          "recovery": {
+            "frames": 78,
+            "maxGapMs": 384
+          }
+        },
+        "minAudioPerSec": 39784,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 5410,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 660,
+            "LossDrops": 82,
+            "QueueDrops": 210,
+            "RateWaits": 523,
+            "Delivered": 368,
+            "Bytes": 80648,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 119
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 3846,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 6905,
+          "width": 640,
+          "height": 360
+        }
+      }
+    ],
+    "browserRegression": [
+      {
+        "path": "downlink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 48,
+            "maxGapMs": 124
+          },
+          "impaired": {
+            "frames": 22,
+            "maxGapMs": 1649
+          },
+          "recovery": {
+            "frames": 76,
+            "maxGapMs": 192
+          }
+        },
+        "minAudioPerSec": 39772,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 5381,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 523,
+            "LossDrops": 65,
+            "QueueDrops": 95,
+            "RateWaits": 406,
+            "Delivered": 363,
+            "Bytes": 81380,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 121
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 3571,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 6610,
+          "width": 640,
+          "height": 360
+        }
+      },
+      {
+        "path": "downlink",
+        "mode": "manual",
+        "presentation": {
+          "baseline": {
+            "frames": 44,
+            "maxGapMs": 202
+          },
+          "impaired": {
+            "frames": 27,
+            "maxGapMs": 3032
+          },
+          "recovery": {
+            "frames": 108,
+            "maxGapMs": 120
+          }
+        },
+        "minAudioPerSec": 38119,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 9541,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 1730,
+            "LossDrops": 216,
+            "QueueDrops": 837,
+            "RateWaits": 1467,
+            "Delivered": 677,
+            "Bytes": 159248,
+            "Errors": 0
+          },
+          "targetKbps": 144,
+          "actualKbps": 134
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "low",
+          "firstDecodedMs": 1033,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "low",
+          "preference": "low",
+          "firstDecodedMs": 519,
+          "width": 320,
+          "height": 180
+        }
+      },
+      {
+        "path": "uplink",
+        "mode": "auto",
+        "presentation": {
+          "baseline": {
+            "frames": 47,
+            "maxGapMs": 169
+          },
+          "impaired": {
+            "frames": 13,
+            "maxGapMs": 2069
+          },
+          "recovery": {
+            "frames": 74,
+            "maxGapMs": 423
+          }
+        },
+        "minAudioPerSec": 42660,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 4874,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 514,
+            "LossDrops": 64,
+            "QueueDrops": 0,
+            "RateWaits": 229,
+            "Delivered": 450,
+            "Bytes": 110887,
+            "Errors": 0
+          },
+          "targetKbps": 384,
+          "actualKbps": 182
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "auto",
+          "firstDecodedMs": 3309,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "high",
+          "preference": "auto",
+          "firstDecodedMs": 6933,
+          "width": 640,
+          "height": 360
+        }
+      },
+      {
+        "path": "uplink",
+        "mode": "manual",
+        "presentation": {
+          "baseline": {
+            "frames": 47,
+            "maxGapMs": 150
+          },
+          "impaired": {
+            "frames": 21,
+            "maxGapMs": 6574
+          },
+          "recovery": {
+            "frames": 106,
+            "maxGapMs": 317
+          }
+        },
+        "minAudioPerSec": 41610,
+        "link": {
+          "dropEvery": 8,
+          "durationMs": 9037,
+          "jitterMs": [
+            5,
+            35
+          ],
+          "maxQueueMs": 200,
+          "metrics": {
+            "Offered": 1098,
+            "LossDrops": 137,
+            "QueueDrops": 0,
+            "RateWaits": 556,
+            "Delivered": 961,
+            "Bytes": 233064,
+            "Errors": 0
+          },
+          "targetKbps": 384,
+          "actualKbps": 206
+        },
+        "low": {
+          "confirmed": "low",
+          "preference": "low",
+          "firstDecodedMs": 792,
+          "width": 320,
+          "height": 180
+        },
+        "recovery": {
+          "confirmed": "low",
+          "preference": "low",
+          "firstDecodedMs": 778,
+          "width": 320,
+          "height": 180
+        }
+      }
+    ],
+    "regressionSuite": {
+      "goPackageSeconds": 193.047,
+      "passed": [
+        "TestBrowserManagedAdaptiveLayers",
+        "TestBrowserAudio",
+        "TestBrowserManagedJoinPriority",
+        "TestBrowserManagedVideoLayers",
+        "TestBrowserManagedMedia",
+        "TestBrowserManagedSingleLayerFallback",
+        "TestWeakLinkReportsRealUDPWriteError",
+        "TestWeakLinkCloseDrainsAcceptedDatagram",
+        "TestWeakLinkRestoreDrainsBeforeDirectWrite",
+        "TestBrowserManagedWeakNetwork"
+      ],
+      "platformOptInSkipped": [
+        "TestAppleBrowserAudio",
+        "TestMobileAdaptiveVideo",
+        "TestMobileManagedVideo",
+        "TestMobilePublishesVideo"
+      ]
+    }
+  }
+}

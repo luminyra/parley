@@ -1,0 +1,169 @@
+{
+  "environment": "Apple M5, darwin/arm64, go1.27.5",
+  "scope": "Writer-side VP8 RTP translation after a layer transition. Body sizes exclude the VP8 payload descriptor. No socket writes or codec work in benchmark.",
+  "method": "Eight pairs using before and after test binaries built from identical benchmarks. Run order alternates between pairs, with before first in odd pairs. Shared host with variable CPU load. No significant change detected in the unchanged current-layer and probe controls.",
+  "benchmarkArgs": "-test.run ^$ -test.bench BenchmarkVP8Switch(AfterCut|Current|Probe)$ -test.benchmem -test.cpu=1 -test.benchtime=180ms",
+  "sourceSHA256": {
+    "before": "35a0b08a5e2c1f7b0164f44bd275c5a5eb5141b93b5aae090f3b1dad13f0cded",
+    "after": "c3539c0ea28050c9debf0aa12e7cac8c5b9a3943e0474e5932cb743fb408f154",
+    "benchmark": "e058b279bbecf1db7bd68b0b0505258e198e19692708501314a06e8044fffeb5"
+  },
+  "baselineAllocSpaceProfile": {
+    "case": "BenchmarkVP8SwitchAfterCut/1150",
+    "flatAllocSpacePercentForVp8SwitchTranslate": 99.29,
+    "flatAllocatedMiBForVp8SwitchTranslate": 419.51
+  },
+  "samples": {
+    "BenchmarkVP8SwitchProbe": {
+      "before": {
+        "nsPerOp": [
+          90.22,
+          63.83,
+          100.1,
+          61.34,
+          59.23,
+          105.4,
+          86.4,
+          32.06
+        ],
+        "bytesPerOp": 0,
+        "allocsPerOp": 0,
+        "medianNsPerOp": 75.115
+      },
+      "after": {
+        "nsPerOp": [
+          74.46,
+          50.6,
+          40.08,
+          33.9,
+          34.04,
+          44.71,
+          89.16,
+          27.56
+        ],
+        "bytesPerOp": 0,
+        "allocsPerOp": 0,
+        "medianNsPerOp": 42.395
+      }
+    },
+    "BenchmarkVP8SwitchAfterCut/120": {
+      "before": {
+        "nsPerOp": [
+          462.5,
+          212.5,
+          352.5,
+          292.4,
+          442.5,
+          433.3,
+          216.0,
+          134.1
+        ],
+        "bytesPerOp": 128,
+        "allocsPerOp": 1,
+        "medianNsPerOp": 322.45
+      },
+      "after": {
+        "nsPerOp": [
+          223.6,
+          222.2,
+          112.5,
+          64.97,
+          84.94,
+          83.03,
+          116.4,
+          51.55
+        ],
+        "bytesPerOp": 0,
+        "allocsPerOp": 0,
+        "medianNsPerOp": 98.72
+      }
+    },
+    "BenchmarkVP8SwitchAfterCut/1150": {
+      "before": {
+        "nsPerOp": [
+          2698.0,
+          1297.0,
+          514.1,
+          2777.0,
+          1827.0,
+          969.4,
+          1228.0,
+          457.6
+        ],
+        "bytesPerOp": 1280,
+        "allocsPerOp": 1,
+        "medianNsPerOp": 1262.5
+      },
+      "after": {
+        "nsPerOp": [
+          187.2,
+          281.9,
+          144.2,
+          116.9,
+          176.7,
+          131.5,
+          229.0,
+          101.1
+        ],
+        "bytesPerOp": 0,
+        "allocsPerOp": 0,
+        "medianNsPerOp": 160.45
+      }
+    },
+    "BenchmarkVP8SwitchCurrent": {
+      "before": {
+        "nsPerOp": [
+          261.8,
+          194.4,
+          34.73,
+          70.01,
+          41.98,
+          48.0,
+          48.12,
+          37.27
+        ],
+        "bytesPerOp": 0,
+        "allocsPerOp": 0,
+        "medianNsPerOp": 48.06
+      },
+      "after": {
+        "nsPerOp": [
+          69.54,
+          84.42,
+          44.81,
+          64.79,
+          55.86,
+          66.03,
+          59.38,
+          42.15
+        ],
+        "bytesPerOp": 0,
+        "allocsPerOp": 0,
+        "medianNsPerOp": 62.085
+      }
+    }
+  },
+  "correctness": {
+    "test": "TestVP8SwitchRetransmitsOriginalMappedPayload",
+    "path": "Pion TrackLocalStaticRTP with default interceptor registry, mock negotiated binding and captured transport writes. After 32 distinct mapped payloads, RTCP NACK requests the first sequence. Plain NACK and RTX return the original VP8 descriptor and frame bytes. RTX OSN is verified.",
+    "modules": {
+      "webrtc/v4": "v4.2.26",
+      "interceptor": "v0.1.51"
+    },
+    "validation": [
+      {
+        "command": "go test -count=1 ./internal/rtc",
+        "result": "ok  \tgithub.com/luminyra/parley/internal/rtc\t6.195s"
+      },
+      {
+        "command": "go test -race -count=1 ./internal/rtc",
+        "result": "ok  \tgithub.com/luminyra/parley/internal/rtc\t7.837s"
+      },
+      {
+        "command": "go test -race -count=5 -run '^TestVP8Switch' ./internal/rtc",
+        "result": "ok  \tgithub.com/luminyra/parley/internal/rtc\t1.666s"
+      }
+    ]
+  },
+  "limits": "The scratch slice retains 1501 bytes of capacity per writer after its first descriptor rewrite. Complete target frames keep separately owned payloads. Per-operation allocations describe the steady translator only, and timing does not measure end-to-end video latency."
+}

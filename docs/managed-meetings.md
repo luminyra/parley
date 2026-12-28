@@ -1,0 +1,43 @@
+# 受管会议 HTTP 接入
+
+受管会议适用于已有账号、房间和成员权限的应用。业务后端决定谁能进房、谁可以移出或静音他人，并持有邀请、通知和日历记录。Parley 根据可信后端给出的业务用户 ID 签票、控制媒体及查询在线连接。原有的[访客邀请与审批流程](../README.md#从创建到入会)单独使用。
+
+## 创建和恢复绑定
+
+以下请求仅供可信服务端调用。每次都发送 `Authorization: Bearer parley_sk_…`，JSON 请求体使用 `Content-Type: application/json`。应用密钥只对本应用生效。终端仅获得个人媒体票和公开信令 URL。
+
+| 请求 | 行为 |
+|---|---|
+| `POST /v1/backend/meetings` | 发送 `requestId`、`ownerId`、`title`、`capacity`、`mediaKind`。显式设置 `mediaKind` 为 `audio` 或 `video` 启用受管模式，省略则创建访客会议。返回 `sessionId`、`meetingId`、`ownerId`、`title`、`capacity`、`mediaKind` 和 `closed` 等字段。 |
+| `GET /v1/backend/meetings/by-request?requestId=…` | 用同一应用的请求号找回场次，包含已关闭的场次。只有 Parley 返回 `404 PARLEY_NOT_FOUND` 才能确认该请求号没有绑定。 |
+
+将不可变业务房间 ID 用作 `requestId`。重复创建时，所有者、标题、容量和媒体类型均未变则返回原场次，参数冲突返回 `409 PARLEY_CONFLICT`。响应丢失可以用相同请求重试。已关闭的房间仍返回原绑定，另开一场应使用新的请求号。接入方保存 Parley 服务端点和 `sessionId`，后续会控使用同一实例。媒体房间按场次隔离，成员身份使用业务 `userId`。
+
+## 成员、在线状态和会控
+
+下表路径均接在 `/v1/backend/sessions/{sid}` 之后，`{sid}` 使用创建响应的 `sessionId`。
+
+| 请求 | 成功响应及语义 |
+|---|---|
+| `POST /member-ticket`，传 `{"userId":"u-42"}`，可附 `displayName` | 返回 `protocol`、`url`、`token`、`role`、`expiresAt`。协议为 `parley-rtc.v2`，首次建连窗口为 45 秒。原生节点签发一次性不透明票。`userId == ownerId` 时角色为 `host`，其余为 `member`。 |
+| `GET /members/authorize?userId=…&generation=…` | 当前代次的活跃成员返回 `{"authorized":true}`。`generation` 是正整数。原生节点将授权与代次保存在节点侧，终端不解析票。未授权或代次不符返回 403，已结束或过期返回 410。 |
+| `GET /presence` | 返回 `{"observedAt":"…","exists":true,"connections":[{"userId":"u-42","connectionId":"PA_…"}]}`。`observedAt` 为开始查询 SFU 时的 UTC 时间，`connectionId` 标识本次媒体连接。此接口用于观察实际连接，不能代替成员鉴权。 |
+| `POST /members/mute`，传 `userId` 的 JSON 对象 | 对活跃成员当时已发布的麦克风轨执行一次静音，成功返回 `{"applied":true}`。在线且没有待静音轨时也可成功。尚未连入而无法查询到参与者时返回 503。成员仍可以自行重新开麦。 |
+| `POST /members/leave`，传 `userId` 的 JSON 对象 | 停止当前代次的握手，并断开媒体连接。媒体确认后返回 `{"applied":true}`。业务重新授权后可再领票，新代次递增。若 SFU 刚吊销旧票，新票可能需短暂等待。活跃期间重复领票沿用同一代次。 |
+| `POST /members/remove`，传 `userId` 的 JSON 对象 | 撤销本场资格并断开媒体连接。媒体确认后返回 `{"applied":true}`。此后该用户在同一场次领票得到 403。 |
+| `POST /end` | 先持久化关闭状态，停止签票和握手，再删除物理房间。受管会议的 `{"ended":true}` 表示媒体已确认清理或房间已经不存在。 |
+
+`exists:false` 且 `connections:[]` 表示成功查询并确认物理房不存在，逻辑场次可以仍然有效。`exists:true` 也可能没有连接。成员离开后重新激活时，旧代次连接不会作为当前代次报告。媒体查询失败返回 503，场次关闭返回 `410 PARLEY_SESSION_ENDED`。接入方遇到失败或过期的观测时应保留未知状态，不能据此清空成员。
+
+撤权和结束先记录业务决定，媒体故障不会恢复授权。收到 503 时不要报告媒体操作成功，可用同一命令重试。Parley 后台也会重试未完成的断开和删房。允许重新入会的主动离开与同场永久移出应分别调用。
+
+## 信令和部署
+
+终端使用个人票中的公开地址连接 `/rtc/v2`。业务后端须在每次签票和断线重连前核验成员身份及房间权限。RTC 节点消费一次性票。配置公开 Origin、ICE、UDP 防火墙和私有管理口见[网络部署](native-meetings.md#独立部署和网络)。公网部署使用 WSS。
+
+## 能力边界
+
+- 受管会议统一使用原生 v2。`audio` 只允许发布麦克风，`video` 还允许发布摄像头和屏幕画面。受管票没有屏幕共享音频和数据发布权限。原生 `parley-rtc.v1` 单独服务于[双人访客语音](native-audio.md)。
+- 默认每应用同时开放 20 场，每场最多 100 席，主持人预留 1 席。受管场初始有效期 24 小时，成功的成员签票、握手授权或在线查询可续期。剩余不足或等于 23 小时时才续至 24 小时，因此持续活跃的会议可以超过一天。业务结束后应主动调用 `/end`。
+- 这些成员接口目前仅提供 HTTP，现有 gRPC 契约和 Go SDK 未覆盖受管模式。统计沿用 `GET /v1/backend/usage?day=YYYY-MM-DD`，按 UTC 天提供观测用量，不足以作为精确账单。
+- [100 人压测基线](load100/README.md)覆盖独立本地 SFU 的特定负载。受管 API 的完整业务链路、国内跨网 TURN、终端媒体体验和线上容量仍需在目标环境验收。
