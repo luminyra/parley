@@ -14,7 +14,7 @@ trap finish EXIT
 cd "$root"
 xcb() { (cd "$apple" && xcodebuild "$@" -scheme ParleyVoice-Package -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath DerivedData) >"$work/xcode.log" 2>&1; }
 # 编译互不相干，一起跑。
-go build -tags parley_native -o "$work/parley" ./cmd/parley & a=$!
+go build -o "$work/parley" ./cmd/parley & a=$!
 go build -o "$work/parley-rtc" ./cmd/parley-rtc & b=$!
 go build -o "$work/turn" "$apple/Tests/live/turn.go" & c=$!
 xcb build-for-testing & d=$!
@@ -25,7 +25,7 @@ pw=$(openssl rand -hex 24)
 pg=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD="$pw" postgres:18-alpine)
 api=$(port) media=$(port) admin=$(port)
 export PARLEY_DATABASE_URL="postgres://postgres:$pw@$(docker port "$pg" 5432/tcp)/postgres?sslmode=disable"
-export PARLEY_MEDIA=native PARLEY_RTC_KEY; PARLEY_RTC_KEY=$(openssl rand -hex 32)
+export PARLEY_RTC_KEY; PARLEY_RTC_KEY=$(openssl rand -hex 32)
 export PARLEY_LISTEN=127.0.0.1:$api PARLEY_RTC_LISTEN=127.0.0.1:$media PARLEY_RTC_ADMIN_LISTEN=127.0.0.1:$admin
 export PARLEY_RTC_ADMIN_URL=http://127.0.0.1:$admin PARLEY_RTC_PUBLIC_URL=ws://127.0.0.1:$media/rtc/v1
 export PARLEY_TURN_PASSWORD; PARLEY_TURN_PASSWORD=$(openssl rand -hex 12)

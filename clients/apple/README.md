@@ -1,15 +1,65 @@
-# Parley 双人语音 · iPhone / iPad
+# Parley 原生会议 · iPhone / iPad
 
-Swift 6 + SwiftUI，最低 iOS 18。媒体用上游 WebRTC 的预编译包（[stasel/WebRTC](https://github.com/stasel/WebRTC) 159.0.0，SwiftPM 校验 SHA-256），信令是 `parley-rtc.v1`，不依赖 LiveKit。节点一侧的约定见 [双人语音说明](../../docs/native-audio.md)。
+Swift 6 + SwiftUI，最低 iOS 18。媒体用上游 WebRTC 的预编译包（[stasel/WebRTC](https://github.com/stasel/WebRTC) 159.0.0，SwiftPM 校验 SHA-256）。受管多人会议使用 `parley-rtc.v2`，原有双人审批语音保留 `parley-rtc.v1`。
 
 | 目录 | 内容 |
 |---|---|
-| `Sources/ParleyVoice` | 领票、信令、WebRTC、音频会话、重连。界面只看 `VoiceCall` |
+| `Sources/ParleyVoice` | 领票、信令、WebRTC 和设备管理。多人会议用 `MeetingCall`，双人审批语音用 `VoiceCall` |
 | `Sources/ParleyVoiceUI` | 会议页 `VoiceMeetingView`，中、英、日文案 |
 | `Demo` | 可安装的最小 App，也是接入示例 |
 | `Tests` | 规则测试，以及对真实节点的通话测试 `Tests/live/run.sh` |
 
-## 接入
+## 受管多人会议
+
+宿主链接 `ParleyVoice`。在 Info.plist 写明 `NSMicrophoneUsageDescription` 和 `NSCameraUsageDescription`。业务后端验证当前用户、房间和成员权限，向 Parley 领取成员票，把 `protocol`、`url`、`token` 返回给 App。首次建连及每次重连都要取新票。应用密钥留在后端，客户端只使用用户登录凭证。线上使用 HTTPS / WSS。
+
+```swift
+import ParleyVoice
+import WebRTC
+
+// 在主线程创建并持有 call。进入房间、点设备按钮、离开分别触发相应操作。
+let call = MeetingCall(tickets: try .endpoint(ticketEndpoint, bearer: userToken), ice: turnConfiguration)
+call.onParticipants = { [weak call] members in
+    guard let call else { return }
+    for member in members where member.sid != call.connectionID {
+        // 例：订阅所有人的声音。可见视频格子进入屏幕时再订阅其轨。
+        for track in member.tracks where track.source == .microphone { call.subscribe(track.id) }
+    }
+}
+call.onRemoteTrack = { trackID, track in
+    // trackID 映射到 participants 中的 identity、sid 和 source。
+    // 此处让宿主移除旧 renderer 后，用 video.add(view) 挂到对应的 RTCMTLVideoView。
+    // track == nil 时解除绑定；音频由 WebRTC 播放。
+    updateTile(trackID, track as? RTCVideoTrack)
+}
+call.onLocalTrack = { source, track in updateLocalPreview(source, track) }
+call.onTrackError = { trackOrSource, reason in showTrackError(trackOrSource, reason) }
+call.onEnded = { reason in showCallEnded(reason) }
+try await call.connect()
+
+// 以下各行分别绑定对应的按钮或页面事件。
+try call.publish(.microphone)
+try call.publish(.camera)
+try call.publish(.screen)              // ReplayKit 在当前 App 内提示同意后开始采集
+call.unpublish(.screen)
+call.subscribe(selectedTrackID)
+call.unsubscribe(selectedTrackID)
+call.leave()
+```
+
+- `turnConfiguration` 是 `VoiceICE`，可传可信后端给的短期 TURN 凭据。默认无 ICE 服务器，跨 NAT、企业网及移动网络需自行配置 TURN。
+- `connect()` 返回表示信令已入会，此时没有本地发布。成员目录是全量快照，远端轨以发布 ID 区分。SDK 去重并限制并发订阅，收到协商答复后交付媒体轨；首帧、实际声音和网络可达性仍须由宿主按需观察。
+- 节点声明支持分层时，摄像头和共享屏幕使用 VP8 双层发布。高层为原尺寸，低层宽高减半，上限 100 kbit/s。两层使用相同的最大帧率。旧节点和麦克风保持单层。
+- 双层视频默认从高层开始，SDK 每秒读取该轨的接收统计。连续两个窗口出现至少 8% 的丢包或停帧时，切到低层。摄像头已经播放过却不再解码，或完全收不到包，都计为停帧。静止的共享屏幕只在统计报告冻结时计为停帧。低层连续八窗健康解码后尝试回到高层。探高协商失败或高层再次受损时回低，下次需连续 16、最多 32 个健康窗再试。高层稳定八窗后恢复初始阈值。单层来源沿用原视频，不运行选层监控。
+- 用 `call.subscribe(track.id, layer: .low)` 锁定一条轨，也可以指定高层。锁定期间不自动调整，调用 `call.subscribe(track.id, layer: nil)` 恢复自动。用 `call.preferredVideoLayer(track.id)` 查手动偏好，用 `call.receivingLayers` 查协商实际接收层。每次切层只重建本轨连接。以同一身份重连保留手动偏好，自动统计重新开始；取消订阅、原轨消失、身份变更和离会后清除选择。
+- 信令在线时，暂时断开媒体连接有 8 秒恢复时间。远端轨连接失败、协商超时或节点繁忙时，会分别等待 0.5、1、2 秒重建订阅。连续连接满 10 秒后恢复三次重试额度。宿主应通过轨回调把视图绑定到新轨。取消订阅、轨从名单消失或会话结束后停止重试。额度耗尽后由 `onTrackError` 回报，宿主可先取消再显式订阅。
+- 本地设备开启是异步操作。`publish` 立即校验会议状态，设备权限、协商或传输异常经 `onTrackError` 回报。本地发布偏好及遇到节点繁忙后是否再次发布由宿主决定。摄像头优先前置；屏幕只发布画面。一次性主持人静音会关闭当前麦克风发布，可由用户再次开启。
+- 页面销毁时调用 `leave()`；释放视频视图时对旧轨调用 `remove(view)`。断线、移出、被替换或结束时，SDK 停止采集、关闭每条 PeerConnection 和信令、撤销轨回调、交还音频会话。网络故障或音频中断后，由宿主决定何时再次 `connect()`。同一个 `MeetingCall` 以同一身份重新入会时，会从新快照恢复先前选中并且仍在发布的轨。断线期间可以 `unsubscribe(id)` 撤销选择，主动离会会清除选择。麦克风、摄像头与屏幕均需用户再次开启。媒体离线与业务主动退席分别处理。
+- 需要跨 App 共享时，宿主和 Broadcast Upload Extension 配置同一个 App Group。用 `try call.publish(.screen, broadcast: MeetingBroadcastReceiver(appGroup: groupID))` 同步启动宿主接收器。仅在该调用成功返回后，让用户通过系统的 `RPSystemBroadcastPickerView` 选择自己的扩展。用户取消系统选择器且不再共享时，宿主调用 `unpublish(.screen)` 停止等待。签名、配置和接入步骤见[广播扩展说明](BROADCAST.md)。扩展链接 `ParleyBroadcast`，让自己的 `SampleHandler` 继承 `ParleyBroadcastSampleHandler`，并在扩展的 Info.plist 将 `ParleyAppGroup` 设为同一个 App Group ID。宿主需保持运行，停止广播、撤权、结束和主动离会均会拆除对应画面链路；系统挂起宿主时无法继续向 SFU 发布。没有扩展时使用应用内 ReplayKit 采集。两种模式都不采集屏幕音频，也不提供绕过系统授权的途径。
+
+## 双人审批语音接入
+
+节点和业务规则见 [双人语音说明](../../docs/native-audio.md)。
 
 1. 添加包，链接 `ParleyVoice` 和 `ParleyVoiceUI`。用哪种都行：
    - Xcode：File → Add Package Dependencies，填仓库地址，版本选 Up to Next Major。
@@ -93,18 +143,20 @@ Tests/consumer/run.sh
 
 不会改动本仓库，也不会推送。需要联网下载 WebRTC。
 
-## 还没有验证
+## 原生媒体验收
 
-没有在真机或模拟器上运行过，下面这些**只写了代码或只通过了编译**：
+在仓库根目录设置 `PARLEY_TEST_APPLE=1` 和 `PARLEY_TEST_CHROME`（Chromium 可执行路径）。运行 `GOWORK=off go test -v -count=1 -run '^TestMobileAdaptiveVideo$' ./test/native` 可复验自动选层。测试限制 Chromium 的 TURN 上行，先验证手动锁高，再恢复自动，核对低清与恢复高清的实际解码尺寸及独立麦克风连接。
+
+iPhone 17 模拟器和 Mac Catalyst 已通过与 Chromium 的双向合成语音、接收浏览器摄像头画面测试。复验命令及首帧数据见[原生会议验收记录](../../docs/native-meetings.md)。使用相同环境执行 `GOWORK=off go test -v -count=1 -run TestMobilePublishesVideo ./test/native` 可复验 Catalyst 原生发布。测试向摄像头及共享屏幕发送器输入合成帧，由 Chromium 实际解码 640×360、320×180、640×360。以下项目仍待验证。
 
 - 真实麦克风、听筒、扬声器、蓝牙耳机，以及回声消除效果
 - 麦克风授权弹窗、来电打断和恢复、锁屏和后台通话、贴耳熄屏
 - `DeviceAudio`（系统音频会话）整个文件：测试里用的是替身
 - 会议页的触摸操作、旁白朗读、超大字号；只看过离屏渲染的静态画面，其中没有扬声器按钮
 - Wi-Fi 和蜂窝切换、公网、企业网 TURN/TLS、WSS 证书、国内三网
-- 与浏览器端互通（协议相同，但没有一起测过）
+- iPhone 真机与浏览器、Android 双向传送麦克风、摄像头和屏幕画面
 
-没有做：CallKit 和来电推送、最小化后继续通话、视频、多人。
+双人审批语音的现成会议页仅覆盖语音。多人视频使用上文的 `MeetingCall`，需由宿主提供界面。当前没有集成 CallKit、来电推送或悬浮通话页。多人协议、跨 App 采集和终端互通尚未经真机验证。
 
 ## 真机手试
 

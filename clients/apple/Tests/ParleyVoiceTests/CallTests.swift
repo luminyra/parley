@@ -166,6 +166,12 @@ import Testing
 }
 
 struct WireTests {
+    @Test func 旧发布与未知视频层不影响成员快照() throws {
+        let json = #"[{"id":"single","source":"camera"},{"id":"layered","source":"screen","layers":["low","unknown","high"]}]"#
+        let tracks = try JSONDecoder().decode([MeetingParticipant.Track].self, from: Data(json.utf8))
+        #expect(tracks.map(\.layers) == [[], [.low, .high]])
+    }
+
     private func decode(_ json: String, _ status: Int = 200) throws -> TicketAnswer {
         try TicketSource.decode(Data(json.utf8), status: status)
     }
@@ -175,7 +181,7 @@ struct WireTests {
         #expect(try decode(good) == .ticket(VoiceTicket(url: URL(string: "wss://rtc.example/rtc/v1")!, token: "abc")))
         #expect(try decode(#"{"state":"waiting"}"#) == .waiting)
         #expect(try decode(#"{"state":"syncing"}"#) == .syncing)
-        // LiveKit 模式的票没有 protocol。
+        // 缺失协议版本时拒绝连接。
         #expect(throws: URLError.self) { try decode(#"{"url":"wss://x/rtc","token":"abc","role":"guest"}"#) }
         #expect(throws: URLError.self) { try decode(good.replacingOccurrences(of: "wss:", with: "https:")) }
     }

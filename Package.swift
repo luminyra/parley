@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-/// Parley 原生双人语音。ParleyVoice 管取票、信令、媒体和音频会话；ParleyVoiceUI 是可直接嵌入的会议页。
+/// 原生语音与受管多人会议。广播扩展可以单独链接 ParleyBroadcast。
 ///
 /// 外部工程按仓库地址引用时，SwiftPM 只认根目录的清单。clients/apple/Package.swift 是指向这里的符号链接，
 /// 本地包和 Demo 从那边进来，所以路径要看是从哪个目录读的。
@@ -12,6 +12,7 @@ let package = Package(
     defaultLocalization: "zh-Hans",
     platforms: [.iOS(.v18), .macCatalyst(.v18)],
     products: [
+        .library(name: "ParleyBroadcast", targets: ["ParleyBroadcast"]),
         .library(name: "ParleyVoice", targets: ["ParleyVoice"]),
         .library(name: "ParleyVoiceUI", targets: ["ParleyVoiceUI"]),
     ],
@@ -20,7 +21,8 @@ let package = Package(
         .package(url: "https://github.com/stasel/WebRTC.git", exact: "159.0.0"),
     ],
     targets: [
-        .target(name: "ParleyVoice", dependencies: [.product(name: "WebRTC", package: "WebRTC")],
+        .target(name: "ParleyBroadcast", path: apple + "Sources/ParleyBroadcast"),
+        .target(name: "ParleyVoice", dependencies: ["ParleyBroadcast", .product(name: "WebRTC", package: "WebRTC")],
                 path: apple + "Sources/ParleyVoice"),
         .target(name: "ParleyVoiceUI", dependencies: ["ParleyVoice"],
                 path: apple + "Sources/ParleyVoiceUI", resources: [.process("Resources")]),

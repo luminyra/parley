@@ -1,0 +1,3 @@
+import ParleyBroadcast
+
+public typealias MeetingBroadcastReceiver = ParleyBroadcast.MeetingBroadcastReceiver

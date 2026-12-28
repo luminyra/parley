@@ -192,7 +192,7 @@ extension Inbound {
 }
 
 /// 回调来自 WebRTC 的线程。用流转到主线程，保住先后顺序。
-private final class PeerObserver: NSObject, RTCPeerConnectionDelegate {
+final class PeerObserver: NSObject, RTCPeerConnectionDelegate {
     let states: AsyncStream<RTCPeerConnectionState>
     let gathered: AsyncStream<Void>
     private let state: AsyncStream<RTCPeerConnectionState>.Continuation

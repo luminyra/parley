@@ -81,7 +81,7 @@ public struct TicketSource: Sendable {
         case "syncing": return .syncing
         default: break
         }
-        // 协议不符就不连：LiveKit 模式的票字段相同，但说的不是同一种信令。
+        // 只接受双人语音协议，避免将其他票送到 v1 信令端点。
         guard body.protocol == "parley-rtc.v1", let token = body.token, !token.isEmpty,
               let url = body.url.flatMap(URL.init(string:)), url.host() != nil,
               ["ws", "wss"].contains(url.scheme) else { throw URLError(.cannotParseResponse) }
