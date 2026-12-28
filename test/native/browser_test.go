@@ -28,16 +28,38 @@ import (
 //go:embed probe.html
 var probe []byte
 
+// Let Chromium route UDP to the local TURN listener instead of making an
+// allocation from every interface (e.g. VPNs). Host UDP stays available.
+const localChromeICE = "--webrtc-ip-handling-policy=default_public_and_private_interfaces"
+
 func relay(t *testing.T) map[string]any {
 	t.Helper()
 	sock, e := net.ListenPacket("udp4", "127.0.0.1:0")
 	if e != nil {
 		t.Fatal(e)
 	}
+	return relayOn(t, sock, loopbackRelayGenerator())
+}
+
+func loopbackRelayGenerator() turn.RelayAddressGenerator {
+	return &turn.RelayAddressGeneratorStatic{RelayAddress: net.IPv4(127, 0, 0, 1), Address: "127.0.0.1"}
+}
+
+func relayOn(t *testing.T, sock net.PacketConn, generator turn.RelayAddressGenerator) map[string]any {
+	t.Helper()
 	pass := uuid.NewString()
-	srv, e := turn.NewServer(turn.ServerConfig{Realm: "local.test", AuthHandler: func(a *turn.RequestAttributes) (string, []byte, bool) {
+	srv, e := turn.NewServer(turn.ServerConfig{Realm: "local.test", EventHandler: turn.EventHandler{
+		OnAllocationCreated: func(src, dst net.Addr, _, _, _ string, relay net.Addr, _ int) {
+			for _, addr := range []net.Addr{src, dst, relay} {
+				if udp, ok := addr.(*net.UDPAddr); !ok || !udp.IP.IsLoopback() {
+					t.Errorf("TURN allocation left loopback: client=%v server=%v relay=%v", src, dst, relay)
+					return
+				}
+			}
+		},
+	}, AuthHandler: func(a *turn.RequestAttributes) (string, []byte, bool) {
 		return "probe", turn.GenerateAuthKey("probe", "local.test", pass), a.Username == "probe"
-	}, PacketConnConfigs: []turn.PacketConnConfig{{PacketConn: sock, RelayAddressGenerator: &turn.RelayAddressGeneratorStatic{RelayAddress: net.IPv4(127, 0, 0, 1), Address: "127.0.0.1"}, PermissionHandler: func(_ net.Addr, ip net.IP) bool { return ip.IsLoopback() || ip.IsPrivate() }}}})
+	}, PacketConnConfigs: []turn.PacketConnConfig{{PacketConn: sock, RelayAddressGenerator: generator, PermissionHandler: func(_ net.Addr, ip net.IP) bool { return ip.IsLoopback() }}}})
 	if e != nil {
 		sock.Close()
 		t.Fatal(e)
@@ -88,7 +110,7 @@ func TestBrowserAudio(t *testing.T) {
 			secret := uuid.NewString()
 			adminAddr, pubAddr, apiAddr := address(t), address(t), address(t)
 			bin := os.Getenv("PARLEY_TEST_BIN")
-			env := append(os.Environ(), "PARLEY_MEDIA=native", "PARLEY_DATABASE_URL="+dburl, "PARLEY_RTC_KEY="+secret, "PARLEY_RTC_ADMIN_URL=http://"+adminAddr, "PARLEY_LISTEN="+apiAddr, "PARLEY_RTC_LISTEN="+pubAddr, "PARLEY_RTC_ADMIN_LISTEN="+adminAddr, "PARLEY_RTC_PUBLIC_URL="+signal)
+			env := append(os.Environ(), "PARLEY_DATABASE_URL="+dburl, "PARLEY_RTC_KEY="+secret, "PARLEY_RTC_ADMIN_URL=http://"+adminAddr, "PARLEY_LISTEN="+apiAddr, "PARLEY_RTC_LISTEN="+pubAddr, "PARLEY_RTC_ADMIN_LISTEN="+adminAddr, "PARLEY_RTC_PUBLIC_URL="+signal)
 			run := func(args ...string) string {
 				t.Helper()
 				cmd := exec.CommandContext(t.Context(), bin+"/parley", args...)
@@ -140,10 +162,10 @@ func TestBrowserAudio(t *testing.T) {
 			post(base+"/guests/"+g["guestId"].(string)+"/admit", key, nil, 200)
 			guest := post("/v1/guest/ticket", cred, nil, 200)
 			type result struct {
-				HZ                        float64
-				Hits, Packets             int
-				Kind, Codec, Error, State string
-				Allowed, Enabled          bool
+				HZ                                     float64
+				Hits, Packets                          int
+				Kind, Codec, Error, State, Diagnostics string
+				Allowed, Enabled                       bool
 			}
 			ice := map[string]any{}
 			if mode == "relay" {
@@ -208,7 +230,11 @@ func TestBrowserAudio(t *testing.T) {
 				})
 			}
 			for _, path := range paths {
-				cmd := exec.CommandContext(t.Context(), chrome, "--headless", "--no-first-run", "--disable-background-networking", "--disable-sync", "--disable-extensions", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--user-data-dir="+t.TempDir(), web.URL+path)
+				args := []string{"--headless", "--disable-audio-output", "--use-fake-device-for-media-stream", "--no-first-run", "--disable-background-networking", "--disable-sync", "--disable-extensions", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--user-data-dir=" + t.TempDir(), web.URL + path}
+				if mode == "relay" {
+					args = append([]string{localChromeICE}, args...)
+				}
+				cmd := exec.CommandContext(t.Context(), chrome, args...)
 				if e = cmd.Start(); e != nil {
 					t.Fatal(e)
 				}

@@ -1,0 +1,102 @@
+<!doctype html><meta charset="utf-8"><title>Managed media probe</title><body>
+<script type="module">
+import {joinMeeting} from '/meeting.js';
+
+// Keep the transport and capture APIs real except for the system screen picker.
+const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
+const brush = canvas.getContext('2d'); let hue = 0;
+const timer = setInterval(() => { brush.fillStyle = 'hsl(' + (++hue % 360) + ' 80% 50%)'; brush.fillRect(0,0,320,180); }, 70);
+let display;
+navigator.mediaDevices.getDisplayMedia = async () => (display = canvas.captureStream(15));
+const sockets = [];
+window.WebSocket = class extends WebSocket { constructor(...args) { super(...args); sockets.push(this); } };
+const connections = [];
+window.RTCPeerConnection = class extends RTCPeerConnection {
+  constructor(...args) { super(...args); connections.push(this); }
+};
+const tracks = new Map();
+function receive({source, stream}) {
+  tracks.get(source)?.player.remove(); tracks.delete(source);
+  if (!stream) return;
+  const player = document.createElement(source === 'microphone' ? 'audio' : 'video');
+  player.muted = true; player.autoplay = true; player.srcObject = stream; document.body.append(player);
+  tracks.set(source, {player, track:stream.getTracks()[0]});
+}
+async function count(source) {
+  const item = tracks.get(source); if (!item) return 0;
+  const pc = connections.find(pc => pc.getReceivers().some(r => r.track === item.track));
+  if (!pc) return 0;
+  for (const stat of (await pc.getStats()).values()) if (stat.type === 'inbound-rtp') {
+    return source === 'microphone' ? stat.totalSamplesReceived : stat.framesDecoded;
+  }
+  return 0;
+}
+async function until(condition, label) {
+  const end = performance.now() + 12000;
+  while (!await condition()) {
+    if (performance.now() >= end) throw Error(label);
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+let sender, receiver, status;
+const events = [], joins = [], sources = ['microphone','camera','screen'];
+let cutAt; const restored = {};
+async function sourcesMatch(active, path) {
+  const { host, member } = await (await fetch('/sources')).json();
+  const sent = host?.Published, received = member?.Subscriptions ?? [];
+  return sent?.camera && sent.microphone && sent.screen === active.includes('screen') &&
+    !host.Subscriptions?.length && member?.Published && Object.values(member.Published).every(v => !v) &&
+    received.length === active.length && active.every(source => received.some(s =>
+      s.source === source && s.publisher === 'host' && s.connected && s.first?.path === path &&
+      events.some(e => e.type === 'first-media' && e.identity === 'host' && e.source === source && e.elapsedMs === s.first.elapsedMs)));
+}
+try {
+  const {tickets:[a,b], ice, path} = await (await fetch('/tickets')).json();
+  sender = await joinMeeting({ticket:a, ice, onDiagnostic:e => joins.push(e)});
+  let roster = [];
+  receiver = await joinMeeting({ticket:b,ice,autoSubscribe:path === 'direct',onParticipants:p => { roster = p },onTrack:receive,onDiagnostic:e => {
+    events.push(e);
+    if (cutAt !== undefined && e.type === 'first-media') restored[e.source] = Math.round(performance.now() - cutAt);
+  },
+    refreshTicket:async ({signal}) => (await fetch('/refresh',{method:'POST',signal})).json()});
+  await Promise.all(sources.map(s => sender.setSource(s,true)));
+  if (path === 'relay') {
+    const hostTracks = () => roster.find(p => p.identity === 'host')?.tracks ?? [];
+    await until(() => hostTracks().length === sources.length, 'missing host publications');
+    // Select once. A replacement signaling socket must restore these choices.
+    for (const track of hostTracks()) receiver.setSubscription(track.id, true);
+  }
+  await until(async () => (await Promise.all(sources.map(count))).every(n => n > 2), 'missing decoded media');
+  await until(() => sourcesMatch(sources,path), 'missing subscription diagnostics on '+path);
+  const initial=events.splice(0);
+
+  // Inject only the state event on one receiver. The replacement transport,
+  // decoder counters, signaling socket and unaffected tracks remain real.
+  const previous = new Map(tracks);
+  const cameraPeer = connections.find(pc => pc.getReceivers().some(r => r.track === previous.get('camera').track));
+  const cameraCut = performance.now();
+  Object.defineProperty(cameraPeer, 'connectionState', {value:'failed', configurable:true});
+  cameraPeer.dispatchEvent(new Event('connectionstatechange'));
+  await until(async () => tracks.get('camera')?.track !== previous.get('camera').track && await count('camera') > 2,
+    'replacement camera did not decode on the live socket');
+  const cameraRecoveryMs = Math.round(performance.now() - cameraCut);
+  await until(() => events.some(e => e.type === 'first-media' && e.source === 'camera' && e.path === path), 'missing recovered camera report');
+  if (sockets.length !== 2 || sockets.some(s => s.readyState !== WebSocket.OPEN) ||
+      ['microphone','screen'].some(s => tracks.get(s)?.track !== previous.get(s).track)) throw Error('single-track failure replaced another connection');
+  events.length = 0;
+  cutAt = performance.now(); sockets[1].close();
+  await until(() => events.some(e=>e.type==='reconnected'), 'receiver did not rejoin');
+  await until(() => sourcesMatch(sources,path), 'no fresh media reports after reconnect');
+  // MediaStreamTrack.stop() alone does not dispatch the system capture-ended event.
+  const screen = display.getVideoTracks()[0]; screen.stop(); screen.dispatchEvent(new Event('ended'));
+  await until(() => !tracks.has('screen'), 'screen subscription remained active');
+  await until(() => sourcesMatch(['microphone','camera'],path), 'stopped screen still in node snapshot');
+  const samples = await count('microphone'), frames = await count('camera');
+  await until(async () => await count('camera') > frames && await count('microphone') > samples, 'stopping screen interrupted camera or microphone');
+  const metrics = list => Object.fromEntries(list.map(e=>[e.source ?? e.type,e.elapsedMs]));
+  if (joins[0]?.type !== 'joined' || initial[0]?.type !== 'joined') throw Error('missing initial join diagnostics');
+  status = 'ok '+JSON.stringify({joinSuccesses:2,joinAttempts:2,path,host:metrics(joins),receiver:metrics(initial),singleCameraRecoveryMs:cameraRecoveryMs,recovery:metrics(events),cutToMediaMs:restored});
+} catch (e) { status = e.message; }
+finally { receiver?.close(); sender?.close(); clearInterval(timer); }
+await fetch('/report',{method:'POST',body:status});
+</script>

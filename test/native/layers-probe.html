@@ -1,0 +1,63 @@
+<!doctype html><meta charset="utf-8"><title>Parley simulcast test</title><body><script type="module">
+import {joinMeeting} from '/meeting.js';
+const peers = [], meetings = [], errors = [];
+window.RTCPeerConnection = class extends RTCPeerConnection { constructor(...args) { super(...args); peers.push(this); } };
+const canvas = document.createElement('canvas'); canvas.width = 800; canvas.height = 448;
+const brush = canvas.getContext('2d'); let color=0;
+const timer=setInterval(()=>{brush.fillStyle='hsl('+ (++color%360) +' 80% 45%)'; brush.fillRect(0,0,800,448)},65);
+navigator.mediaDevices.getDisplayMedia=async()=>canvas.captureStream(15);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(test,label) {
+  const end=performance.now()+12000; let last;
+  while (!(last=await test())) {if (performance.now()>end) throw Error(label+' '+errors.join(' / ')); await wait(80)} return last;
+}
+function viewer(){
+  const v={roster:[],tracks:new Map()};
+  v.options={autoSubscribe:false,onParticipants:p=>v.roster=p,onTrack:({source,stream})=>{
+    v.tracks.get(source)?.element.remove();v.tracks.delete(source);
+    if (!stream) return;
+    const element=document.createElement(source==='microphone'?'audio':'video');element.muted=true;element.autoplay=true;element.srcObject=stream;document.body.append(element);
+    v.tracks.set(source,{element,track:stream.getTracks()[0]});
+  },onError:e=>errors.push(String(e))};return v;
+}
+async function decoded(v,s){
+  const track=v.tracks.get(s)?.track;if(!track)return;
+  const pc=peers.find(p=>p.getReceivers().some(r=>r.track===track));if(!pc)return;
+  return [...(await pc.getStats()).values()].find(r=>r.type==='inbound-rtp' && (s==='microphone'?r.totalSamplesReceived>r.concealedSamples:r.framesDecoded>2));
+}
+async function encodings(track){
+  const pc=peers.find(p=>p.getSenders().some(s=>s.track===track));if (!pc)return;
+  const layers=[...(await pc.getStats()).values()].filter(s=>s.type==='outbound-rtp'&&s.framesEncoded>2);
+  return layers.some(s=>s.rid==='low') && layers.some(s=>s.rid==='high') && Object.fromEntries(layers.map(s=>[s.rid,[s.frameWidth,s.frameHeight]]));
+}
+let result;
+try {
+  const {tickets:[a,b,c]}=await (await fetch('/tickets')).json(), local=new Map();
+  const host=await joinMeeting({ticket:a,onLocalTrack:({source,stream})=>local.set(source,stream?.getTracks()[0]),onError:e=>errors.push(String(e))}); meetings.push(host);
+  const low=viewer(), high=viewer();
+  low.api=await joinMeeting({ticket:b,...low.options});meetings.push(low.api);
+  high.api=await joinMeeting({ticket:c,...high.options});meetings.push(high.api);
+  const sources=['microphone','camera','screen'];await Promise.all(sources.map(s=>host.setSource(s,true)));
+  for(const v of [low,high]){
+    const tracks=await until(()=>{const t=v.roster.find(p=>p.identity==='host')?.tracks;return t?.length===3&&t.every(t=>t.source==='microphone'||['low','high'].every(l=>t.layers?.includes(l)))&&t},'missing active layers');
+    v.ids=Object.fromEntries(tracks.map(t=>[t.source,t.id]));
+    for (const t of tracks){if(t.source!=='microphone')v.api.setVideoLayer(t.id,v===low?'low':'high');v.api.setSubscription(t.id,true)}
+  }
+  const sizes={};for(const s of ['camera','screen']) {
+    sizes[s]=await until(()=>encodings(local.get(s)),s+' encodings missing');
+    if(!(sizes[s].low[0]<sizes[s].high[0] && sizes[s].low[1]<sizes[s].high[1]))throw Error('incorrect encoding sizes '+JSON.stringify(sizes));
+    for(const [v,layer] of [[low,'low'],[high,'high']])await until(async()=>{const r=await decoded(v,s);return r?.frameWidth===sizes[s][layer][0] && r.frameHeight===sizes[s][layer][1]},'incorrect '+s+' '+layer+' receive dimensions');
+  }
+  const changes={};for(const s of ['camera','screen']){
+    const keep=[];for(const v of [low,high])for(const other of sources)if(v!==low||s!==other){const r=await until(()=>decoded(v,other),'missing '+other);keep.push([v,other,r.id,r.framesDecoded??r.totalSamplesReceived])}
+    const original=low.tracks.get(s), inbound=await decoded(low,s), connections=peers.length;
+    const start=performance.now();low.api.setVideoLayer(low.ids[s],'high');
+    await until(async()=>{const r=await decoded(low,s);return r?.frameWidth===sizes[s].high[0]&&r.frameHeight===sizes[s].high[1]},s+' did not switch to high');changes[s]=Math.round(performance.now()-start);
+    const switched=await decoded(low,s);
+    if(!switched || low.tracks.get(s)!==original || peers.length!==connections || switched.ssrc!==inbound.ssrc || switched.id!==inbound.id)throw Error(s+' replaced its receiver or player');
+    for(const [v,other,id,prior] of keep)await until(async()=>{const r=await decoded(v,other);return r?.id===id&&(r.framesDecoded??r.totalSamplesReceived)>prior},'interrupted '+other);
+  }
+  if(errors.length)throw Error(errors.join(' / '));result='ok '+JSON.stringify({encodings:sizes,switchMs:changes});
+}catch(e){result=String(e)}finally{meetings.reverse().forEach(m=>m.close());clearInterval(timer)}
+await fetch('/report',{method:'POST',body:result});
+</script>

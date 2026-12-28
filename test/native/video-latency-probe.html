@@ -1,0 +1,110 @@
+<!doctype html><meta charset="utf-8"><title>Camera frame latency</title><body><script type="module">
+import {joinMeeting} from '/meeting.js';
+import {selectedLoopbackICE} from '/probe-ice.js';
+// Two SDK clients share performance.now(). The colored background and the code
+// are part of the real encoded picture. The second row complements the first.
+const width=640,height=360,cols=16,canvas=document.createElement('canvas');
+canvas.width=width; canvas.height=height;
+const ctx=canvas.getContext('2d'),generated=new Map();
+let sequence=0, camera;
+function draw() {
+  const id=++sequence;
+  ctx.fillStyle='hsl('+(id*7%360)+' 55% 50%)'; ctx.fillRect(0,0,width,height);
+  for(let col=0;col<cols;col++) {
+    const bit=(id>>col)&1;
+    for(let row=0;row<2;row++) {
+      ctx.fillStyle=(row^bit)?'white':'black'; ctx.fillRect(col*40,90+row*120,40,60);
+    }
+  }
+  generated.set(id,performance.now());
+  camera?.requestFrame();
+}
+const timer=setInterval(draw,1000/20);draw();
+navigator.mediaDevices.getUserMedia=async () => {
+  const stream=canvas.captureStream(0);
+  camera=stream.getVideoTracks()[0]; draw();
+  return stream;
+};
+const tiny=document.createElement('canvas');tiny.width=cols;tiny.height=8;
+const read=tiny.getContext('2d',{willReadFrequently:true});
+function frameID(video) {
+  read.drawImage(video,0,0,cols,8);
+  const pixels=read.getImageData(0,0,cols,8).data;
+  let id=0;
+  for (let i=0;i<cols;i++) {
+    const hi=pixels[(2*cols+i)*4],lo=pixels[(5*cols+i)*4];
+    if(Math.abs(hi-lo)<100) return;
+    if(hi>lo) id|=1<<i;
+  }
+  return id;
+}
+const mode=await (await fetch('/latency-options')).text();
+let pubPC, subPC, receiver;
+const original=RTCPeerConnection.prototype.addTransceiver;
+RTCPeerConnection.prototype.addTransceiver=function(track,init) {
+  const tx=original.call(this,track,init);
+  if(init?.direction==='sendonly') pubPC=this;
+  if(init?.direction==='recvonly') {
+    subPC=this; receiver=tx.receiver;
+    if(mode==='zero') {
+      if(!('jitterBufferTarget' in receiver)) throw Error('jitterBufferTarget unsupported');
+      receiver.jitterBufferTarget=0;
+    }
+  }
+  return tx;
+};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const q=(sorted,p)=>sorted[Math.ceil(sorted.length*p)-1];
+async function snapshot(pc,type) {
+  const stats=await pc.getStats();
+  const r=[...stats.values()].find(s=>s.type===type && (type==='inbound-rtp' || s.rid==='high'));
+  if(!r) throw Error('no RTP stats for '+type);
+  return {r,path:selectedLoopbackICE(pc,stats,r).path};
+}
+function sample(video,count) {
+  return new Promise((resolve,reject)=>{
+    const samples=[];
+    let last=0, invalid=0, duplicates=0, firstPresented, token;
+    function next(now,meta) {
+      if(video.videoWidth!==width || video.videoHeight!==height) {reject(Error('unexpected camera dimensions'));return;}
+      const id=frameID(video),sent=generated.get(id);
+      if(sent===undefined || id<last || meta.presentationTime<sent) invalid++;
+      else if(id===last) duplicates++;
+      else { samples.push(meta.presentationTime-sent); firstPresented??=meta.presentationTime; last=id; }
+      if(samples.length<count) token=video.requestVideoFrameCallback(next);
+      else {clearTimeout(timeout);resolve({samples,invalid,duplicates,spanMs:meta.presentationTime-firstPresented});}
+    }
+    token=video.requestVideoFrameCallback(next);
+    const timeout=setTimeout(()=>{video.cancelVideoFrameCallback(token);reject(Error('presentation stalled'));},15000);
+  });
+}
+let sender,viewer,status;const errors=[];
+try {
+  const {tickets,ice,path}=await (await fetch('/tickets')).json();
+  const onError=e=>errors.push(e.message);
+  const video=document.createElement('video');video.muted=true;video.autoplay=true;video.playsInline=true;document.body.append(video);
+  sender=await joinMeeting({ticket:tickets[0],ice,onError});
+  viewer=await joinMeeting({ticket:tickets[1],ice,onError,onTrack:t=>{if(t.stream) video.srcObject=t.stream;}});
+  await sender.setSource('camera',true);
+  const deadline=performance.now()+12000;
+  while(video.videoWidth!==width && performance.now()<deadline) await sleep(30);
+  if(video.videoWidth!==width) throw Error('missing high camera');
+  await sleep(1500);
+  const before=(await snapshot(subPC,'inbound-rtp')).r;
+  const {samples,invalid,duplicates,spanMs}=await sample(video,100);
+  const [{r:after,path:subPath},{path:pubPath}]=await Promise.all([snapshot(subPC,'inbound-rtp'),snapshot(pubPC,'outbound-rtp')]);
+  const delta=k=>after[k]-before[k];
+  samples.sort((a,b)=>a-b);
+  const rounded=v=>Math.round(v*100)/100;
+  const result={path,senderPath:pubPath,receiverPath:subPath,mode,bufferTarget:receiver.jitterBufferTarget??null,width,height,
+    samples:samples.length,sampleSpanMs:rounded(spanMs),invalid,duplicates,p50Ms:rounded(q(samples,.5)),p95Ms:rounded(q(samples,.95)),maxMs:rounded(samples.at(-1)),
+    framesDecoded:delta('framesDecoded'),framesDropped:delta('framesDropped'),packetsLost:delta('packetsLost'),
+    jitterBufferMs:rounded(1000*delta('jitterBufferDelay')/delta('jitterBufferEmittedCount')),errors};
+  // The first sampled frame may have been decoded before the initial stats snapshot.
+  // Check total decoded frames; keep the independent window delta for diagnostics.
+  if(samples.length!==100 || invalid>2 || !Number.isFinite(result.jitterBufferMs) || after.framesDecoded<samples.length ||
+     pubPath!==path || subPath!==path || (mode==='zero' && result.bufferTarget!==0) || errors.length) throw Error(JSON.stringify(result));
+  status='ok '+JSON.stringify(result);
+} catch(e) {status=String(e);} finally {clearInterval(timer);viewer?.close();sender?.close();}
+await fetch('/report',{method:'POST',body:status});
+</script>

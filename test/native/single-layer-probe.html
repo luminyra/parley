@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>Parley single-layer browser fallback</title><body><video autoplay muted></video><script type="module">
+import {joinMeeting} from '/meeting.js';
+let captures = 0, rejected = 0, discarded, local, remote, roster = [], scenario, result;
+const peers = [], meetings = [], errors = [];
+const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = constraints => {
+  captures++;
+  if (scenario === 'small-camera') return capture({video:{width:{exact:320},height:{exact:180}}});
+  return capture(constraints);
+};
+// Emulate a browser rejecting the requested encodings. Capture, SDP, ICE,
+// the Parley node, and both inbound and outbound media counters remain real.
+window.RTCPeerConnection = class extends RTCPeerConnection {
+  constructor(...args) { super(...args); peers.push(this) }
+  addTransceiver(track, options) {
+    if (scenario === 'unsupported' && options?.sendEncodings?.length > 1) {
+      rejected++; discarded = this;
+      throw new DOMException('Multiple encodings unavailable', 'NotSupportedError');
+    }
+    return super.addTransceiver(track, options);
+  }
+};
+async function until(check, reason) {
+  const end = performance.now() + 10000;
+  for (;;) { const value = await check(); if (value) return value;
+    if (performance.now() >= end) throw Error(reason + ': ' + errors.join(', '));
+    await new Promise(resolve => setTimeout(resolve, 80));
+  }
+}
+try {
+  const {tickets:[a,b],path} = await (await fetch('/tickets')).json();scenario=path;
+  const host = await joinMeeting({ticket:a,onLocalTrack:t=>local=t.stream?.getVideoTracks()[0],onError:e=>errors.push(e.message)}); meetings.push(host);
+  const viewer = await joinMeeting({ticket:b,onParticipants:p=>roster=p,onError:e=>errors.push(e.message),onTrack:t=>{
+    remote=t.stream?.getVideoTracks()[0];document.querySelector('video').srcObject=t.stream;
+  }}); meetings.push(viewer);
+  await host.setSource('camera', true);
+  const track = await until(()=>roster.find(p=>p.identity==='host')?.tracks.find(t=>t.source==='camera'),'missing camera');
+  if (track.layers?.length) throw Error('single-layer camera advertised selectable layers');
+  viewer.setVideoLayer(track.id, 'low');
+  if (viewer.getVideoLayer(track.id)!=='high') throw Error('single-layer camera accepted a low-layer choice');
+  const inbound = await until(async()=>{
+    const pc=peers.find(p=>remote&&p.getReceivers().some(r=>r.track===remote));
+    if(pc) return [...(await pc.getStats()).values()].find(s=>s.type==='inbound-rtp'&&s.framesDecoded>=4&&s.frameWidth>0);
+  },'camera did not decode');
+  const sending=peers.find(p=>local&&p.getSenders().some(s=>s.track===local));
+  const encodings=[...(await sending.getStats()).values()].filter(s=>s.type==='outbound-rtp'&&s.framesEncoded>0);
+  if(captures!==1||errors.length||encodings.length!==1||encodings[0].rid) throw Error('fallback did not preserve a single capture and encoding');
+  if(scenario==='unsupported' && (rejected!==1||discarded?.connectionState!=='closed')) throw Error('failed layered transport was not discarded');
+  const width=scenario==='small-camera'?320:640, height=scenario==='small-camera'?180:360;
+  if(inbound.frameWidth!==width||inbound.frameHeight!==height) throw Error('incorrect received resolution '+inbound.frameWidth+'x'+inbound.frameHeight);
+  await host.setSource('camera', false);
+  result='ok '+JSON.stringify({captures,rejected,encodings:encodings.length,framesDecoded:inbound.framesDecoded,width:inbound.frameWidth,height:inbound.frameHeight});
+}catch(e){result=String(e)}finally{meetings.reverse().forEach(m=>m.close())}
+await fetch('/report',{method:'POST',body:result});
+</script>

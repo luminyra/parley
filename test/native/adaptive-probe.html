@@ -1,0 +1,250 @@
+<!doctype html><meta charset="utf-8"><title>Adaptive video over impaired TURN</title><body><script type="module">
+import {selectedLoopbackICE} from '/probe-ice.js';
+import {joinMeeting} from '/meeting.js';
+const pcs=[], players=new Map(), local=new Map(), errors=[], evidence=[];
+const transports=new Map(), subscriptions=[], decisions=[], displayed=[], layerSizes={}, switchRequests=[];
+let cameraAttachments=0;
+window.RTCPeerConnection=class extends RTCPeerConnection {
+  constructor(...args){
+    super(...args);pcs.push(this);
+    const timing={createdMs:performance.now()};transports.set(this,timing);
+    this.addEventListener('connectionstatechange',()=>{if(this.connectionState==='connected')timing.connectedMs??=performance.now()});
+  }
+};
+const send=WebSocket.prototype.send;
+WebSocket.prototype.send=function(data){
+  if(typeof data==='string'){
+    const m=JSON.parse(data);
+    if(m.type==='subscribe' && m.track===trackID){
+      const pc=pcs.find(p=>p.localDescription?.sdp===m.sdp);
+      // Replay the older negotiation on the same build for paired measurements.
+      if(replacement){delete m.layerSwitch;data=JSON.stringify(m)}
+      subscriptions.push({id:m.id,pc:pcs.indexOf(pc),sentMs:performance.now()});
+    }
+    if(m.type==='set-layer')switchRequests.push({id:m.id,layer:m.layer,request:m.request,sentMs:performance.now()});
+  }
+  return send.call(this,data);
+};
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const now=()=>Math.round(performance.now());
+const {tickets:[a,b],ice,path}=await(await fetch('/tickets')).json(), {mode,replacement}=await(await fetch('/mode')).json();
+const uplink=path==='uplink';let host, member, roster=[], trackID, previousAudio, minAudioPerSec=Infinity, status;
+const presentation = Object.fromEntries(['baseline','impaired','recovery'].map(key=>[key,{frames:0,maxGapMs:0}]));
+let phase='baseline',lastPresentation,impair,restore;
+function receiverPC(track){return pcs.find(p=>p.getReceivers().some(r=>r.track===track))}
+function sameSize(w,h,layer){const size=layerSizes[layer];return size && w===size[0] && h===size[1]}
+// Sample this receiver only. getStats completes asynchronously after the triggering event.
+async function inboundSnapshot(player){
+  const requestedMs=performance.now(), track=player?.srcObject?.getVideoTracks()[0];
+  const pc=track && receiverPC(track), receiver=pc?.getReceivers().find(r=>r.track===track);
+  let reports=[],error;
+  try{
+    if(!receiver)throw Error('camera receiver unavailable');
+    const stats=await receiver.getStats();
+    reports=[...stats.values()].filter(r=>r.type==='inbound-rtp' && r.kind==='video').map(r=>({
+      id:r.id,ssrc:r.ssrc,statsTimestampMs:r.timestamp,width:r.frameWidth??null,height:r.frameHeight??null,
+      nackCount:r.nackCount??null,pliCount:r.pliCount??null,framesReceived:r.framesReceived??null,
+      framesDecoded:r.framesDecoded??null,keyFramesDecoded:r.keyFramesDecoded??null,framesDropped:r.framesDropped??null,
+      jitterBufferDelaySeconds:r.jitterBufferDelay??null,jitterBufferEmittedCount:r.jitterBufferEmittedCount??null
+    }));
+  }catch(e){error=String(e)}
+  return {requestedMs,observedMs:performance.now(),pc:pc?pcs.indexOf(pc):null,reports,error};
+}
+function switchDecision(e,origin){
+  if(phase==='baseline' || e.trackId!==trackID || e.from===e.to)return;
+  const d={from:e.from,to:e.to,origin,reason:e.reason,link:restore?'restore':'impair',decisionMs:performance.now()};decisions.push(d);
+  d.decisionSnapshot=inboundSnapshot(players.get('camera'));
+  // Stats exposes a sampled counter; the observation is an upper bound on the actual decode time.
+  const sample=async()=>{
+    if(decisions.at(-1)!==d || now()-d.decisionMs>15000)return;
+    let rx;
+    try{[rx]=await report('camera',true)}catch(error){if(error.name!=='InvalidStateError')throw error}
+    if(rx?.frames>0 && sameSize(rx.w,rx.h,d.to)){
+      d.decodedStats={observedMs:performance.now(),pc:rx.pc,framesDecoded:rx.frames,width:rx.w,height:rx.h};return;
+    }
+    setTimeout(()=>void sample().catch(error=>errors.push(String(error))),50);
+  };
+  setTimeout(()=>void sample().catch(error=>errors.push(String(error))),0);
+}
+// Keep the previous timestamp across replacement video elements so switch gaps are visible.
+function observeCamera(player) {
+  const pc=pcs.indexOf(receiverPC(player.srcObject.getVideoTracks()[0]));
+  player.requestVideoFrameCallback(function frame(_, {presentationTime,width,height,rtpTimestamp,receiveTime,processingDuration}) {
+    if(players.get('camera')!==player)return;
+    displayed.push({ms:presentationTime,pc,width,height,rtpTimestamp,receiveTime,processingDuration});
+    const d=decisions.findLast(d=>d.decisionMs<=presentationTime);
+    if(d && !d.presentationSnapshot && sameSize(width,height,d.to))d.presentationSnapshot=inboundSnapshot(player);
+    const period=presentation[phase];period.frames++;
+    if(lastPresentation!==undefined)period.maxGapMs=Math.max(period.maxGapMs,Math.round(presentationTime-lastPresentation));
+    lastPresentation=presentationTime;player.requestVideoFrameCallback(frame);
+  });
+}
+async function until(label, fn, timeout) {
+  const end=now()+timeout; do {const result=await fn();if(result)return result;await sleep(250)}while(now()<end);
+  throw Error('timeout '+label);
+}
+function onTrack({source,stream}) {
+  if(source==='camera')cameraAttachments++;
+  players.get(source)?.remove();players.delete(source);if(!stream)return;
+  const p=document.createElement(source==='microphone'?'audio':'video');p.muted=true;p.autoplay=true;p.srcObject=stream;
+  document.body.append(p);players.set(source,p);
+  if(source==='camera')observeCamera(p);
+}
+async function report(source,incoming) {
+  const track=incoming?players.get(source)?.srcObject.getTracks()[0]:local.get(source);
+  if(!track)return [];
+  const pc=pcs.find(p=>(incoming?p.getReceivers():p.getSenders()).some(x=>x.track===track));if(!pc)return [];
+  const stats=await pc.getStats();return [...stats.values()].filter(r=>r.type===(incoming?'inbound-rtp':'outbound-rtp')&&r.kind===track.kind).map(r=>{
+    const ice=selectedLoopbackICE(pc,stats,r);
+    return {pc:pcs.indexOf(pc),rid:r.rid,path:ice.path,ice,frames:r.framesDecoded??r.framesEncoded,
+      samples:r.totalSamplesReceived-r.concealedSamples,time:r.timestamp,w:r.frameWidth,h:r.frameHeight,packets:r.packetsReceived??r.packetsSent,lost:r.packetsLost};
+  });
+}
+function audioContinuity(a) {
+  if(!a||!Number.isFinite(a.samples))throw Error('audio disappeared');
+  if(!previousAudio){previousAudio=a;return}
+  if(a.pc!==previousAudio.pc)throw Error('audio subscription replaced');
+  const ms=a.time-previousAudio.time;if(ms<1800)return;
+  const rate=Math.round((a.samples-previousAudio.samples)*1000/ms);minAudioPerSec=Math.min(minAudioPerSec,rate);
+  if(rate<24000)throw Error('insufficient real audio samples/s '+rate+' '+JSON.stringify({elapsedMs:ms,previous:previousAudio.samples,current:a.samples,packets:a.packets}));previousAudio=a;
+}
+let latest, healthySize, lastTrace=0;
+async function inspect(){
+  const [video,tx,audio,audioTx,node]=await Promise.all([report('camera',true),report('camera',false),report('microphone',true),report('microphone',false),fetch('/sources').then(r=>r.json())]);
+  const rx=video[0],sound=audio[0],actual=node.member?.Subscriptions?.find(s=>s.source==='camera')?.layer;
+  if(previousAudio)audioContinuity(sound);
+  const audioPaths=sound?.path===(uplink?'direct':'relay') && audioTx[0]?.path===(uplink?'relay':'direct');
+  if(sound?.samples && sound.ice.state==='succeeded' && audioTx[0]?.ice.state==='succeeded' && !audioPaths)throw Error('wrong microphone path '+JSON.stringify({receiver:sound.ice,publisher:audioTx[0].ice}));
+  latest={ms:now(),actual,preference:member.getVideoLayerPreference(trackID),confirmed:member.getVideoLayer(trackID),rx,tx,audio:{rxSamples:sound?.samples,rxPackets:sound?.packets,rxLost:sound?.lost,txPackets:audioTx[0]?.packets,paths:audioPaths}};
+  if(now()-lastTrace>=950){evidence.push([now(),actual,rx?.pc,rx?.frames,rx?.lost,rx?.w,tx.map(t=>[t.rid,t.w,t.frames])]);lastTrace=now()}
+  return {rx,tx,sound,actual,audioPaths};
+}
+// A user can pin high even when their network cannot deliver new high frames.
+// Compare the active node and receiver throughout, and report any decoded frames.
+async function holdHigh(baseline) {
+  const start=now();let last;
+  do {
+    const {rx,actual}=await inspect();
+    if(actual!=='high' || latest.confirmed!=='high' || latest.preference!=='high' || rx?.pc!==baseline.pc)throw Error('pinned high subscription changed');
+    last=rx;await sleep(250);
+  } while(now()-start<6500);
+  return {ms:now()-start,node:'high',pc:last.pc,width:last.w,height:last.h,observedFrames:last.frames-baseline.frames};
+}
+async function verifyLayer(layer,preference,{hold=0,timeout=28000}={}) {
+  const start=now();let first, prior, stable=0;
+  return until(layer+' ('+preference+')',async()=>{
+    const {rx,tx,sound,actual,audioPaths}=await inspect();
+    if(latest.preference!==preference)throw Error('preference changed '+JSON.stringify(latest));
+    const sent=tx.find(t=>t.rid===layer&&t.frames>1), matches=actual===layer && latest.confirmed===layer;
+    // Holding an explicit preference must keep the selected node subscription throughout the observation.
+    if(first && hold && !matches)throw Error('unexpected layer change while pinned to '+layer);
+    if(!audioPaths || !sent || !matches || !sound?.samples || !rx?.frames || tx.length!==2 || tx.some(t=>t.path!==(uplink?'relay':'direct')) || rx.path!==(uplink?'direct':'relay'))return false;
+    if(rx.w!==sent.w || rx.h!==sent.h || (healthySize && layer==='low' && rx.w>=healthySize[0]))return false;
+    if(!previousAudio)audioContinuity(sound);
+    if(prior?.pc!==rx.pc){prior=rx;return false}
+    if(rx.frames>prior.frames){stable++;prior=rx}
+    if(stable<2)return false;
+    first??={ms:now(),frames:rx.frames,pc:rx.pc};
+    if(now()-first.ms<hold || (hold && rx.frames-first.frames<3))return false;
+    return {ms:now()-start,firstDecodedMs:first.ms-start,node:actual,pc:rx.pc,publisherPath:sent.path,subscriberPath:rx.path,publisherICE:sent.ice,subscriberICE:rx.ice,width:rx.w,height:rx.h,frames:rx.frames,observedFrames:rx.frames-first.frames,confirmed:latest.confirmed,preference};
+  },timeout);
+}
+// Estimate the server-to-browser monotonic clock offset from the shortest request.
+async function keyframeClock(){
+  let best,events;
+  for(let i=0;i<3;i++){
+    const start=performance.now(),response=await fetch('/probe-keyframes',{cache:'no-store'});
+    if(!response.ok)throw Error('node keyframe timeline unavailable');
+    const data=await response.json(),end=performance.now();
+    if(!Number.isFinite(data.nowMs)||!Array.isArray(data.events))throw Error('invalid keyframe clock');
+    const rtt=end-start;
+    if(!best||rtt<best.rtt)best={offset:(start+end)/2-data.nowMs,rtt};
+    events=data.events;
+  }
+  return {...best,events};
+}
+async function switchTimeline(d,next,clock){
+  const first=displayed.find(f=>f.ms>=d.decisionMs && f.ms<next && sameSize(f.width,f.height,d.to));
+  if(!first || !d.decodedStats)throw Error('new layer did not decode and present '+JSON.stringify(d));
+  const last=displayed.findLast(f=>f.ms<first.ms && sameSize(f.width,f.height,d.from));
+  const timing=transports.get(pcs[first.pc]), signal=subscriptions.find(s=>s.pc===first.pc);
+  if(!last || !timing || !signal || first.pc!==d.decodedStats.pc || timing.connectedMs===undefined)throw Error('incomplete switch observations '+JSON.stringify(d));
+  const reused=last.pc===first.pc, anchor=d.link==='restore'?restore:impair;
+  const error=1+clock.rtt/2; // Allow millisecond rounding on both clocks.
+  const keys=clock.events.filter(k=>k.subscriptionId===signal.id && k.layer===d.to && k.trackId===trackID && k.source==='camera' &&
+    k.subscriber==='member' && k.firstPacketMs+clock.offset>=d.decisionMs-error && k.firstPacketMs+clock.offset<next+error)
+    .sort((a,b)=>a.firstPacketMs-b.firstPacketMs || a.completedMs-b.completedMs);
+  const key=keys[0];
+  if(!key || key.completedMs<key.firstPacketMs || key.width!==first.width || key.height!==first.height)throw Error('no matching complete keyframe '+JSON.stringify({decision:d,signal,keys}));
+  const keyStart=key.firstPacketMs+clock.offset,keyEnd=key.completedMs+clock.offset;
+  const command=switchRequests.find(c=>c.id===signal.id && c.layer===d.to && c.sentMs>=d.decisionMs && c.sentMs<next);
+  if(reused && !command)throw Error('reused transport without a matching set-layer request');
+  if(!reused && (timing.createdMs<d.decisionMs || timing.createdMs>signal.sentMs || signal.sentMs>timing.connectedMs))throw Error('unexpected replacement transport order');
+  if(!anchor || keyEnd>first.ms+error)throw Error('invalid switch timing '+JSON.stringify({keyEnd,first,error}));
+  const delta=(end,start)=>Math.round(end-start);
+  const frames=keys.filter(k=>k.completedMs+clock.offset<=first.ms+error).map(k=>({
+    decisionToFirstPacketMs:delta(k.firstPacketMs+clock.offset,d.decisionMs),decisionToCompletedMs:delta(k.completedMs+clock.offset,d.decisionMs),
+    rtpTimestamp:k.rtpTimestamp,width:k.width,height:k.height,
+    decisionBoundaryUncertain:k.firstPacketMs+clock.offset-error<=d.decisionMs,
+    presentationBoundaryUncertain:k.completedMs+clock.offset+error>=first.ms
+  }));
+  const match=frames.findIndex(k=>Number.isFinite(first.rtpTimestamp) && k.rtpTimestamp===first.rtpTimestamp);
+  const [atDecision,atFirstPresentation]=await Promise.all([d.decisionSnapshot,d.presentationSnapshot]);
+  return {from:d.from,to:d.to,origin:d.origin,reason:d.reason,transport:reused?'reused':'replaced',previousPC:last.pc,pc:first.pc,
+    decisionMs:d.decisionMs,link:d.link,linkAckToDecisionMs:delta(d.decisionMs,anchor.ackMs),
+    pcCreatedMs:timing.createdMs,pcConnectedEventMs:timing.connectedMs,subscribeSentMs:signal.sentMs,setLayerRequest:command?.request,setLayerSentMs:command?.sentMs,
+    decisionToPCCreateMs:reused?null:delta(timing.createdMs,d.decisionMs),createToConnectedMs:reused?null:delta(timing.connectedMs,timing.createdMs),
+    keyframe:{id:signal.id,firstPacketWrittenMs:Math.round(keyStart),completedWriteMs:Math.round(keyEnd),rtpTimestamp:key.rtpTimestamp},
+    targetKeyframesBeforePresentation:{count:frames.length,frames,firstPresentedMatchOrdinal:match<0?null:match+1},
+    inbound:{atDecision:atDecision??null,atFirstPresentation:atFirstPresentation??null},
+    decisionToKeyframeStartMs:delta(keyStart,d.decisionMs),connectedEventToKeyframeStartMs:reused?null:delta(keyStart,timing.connectedMs),keyframeWriteSpanMs:delta(keyEnd,keyStart),
+    decodedStats:d.decodedStats,decisionToDecodeObservationMs:delta(d.decodedStats.observedMs,d.decisionMs),keyframeEndToDecodeObservationMs:delta(d.decodedStats.observedMs,keyEnd),
+    firstPresentation:{ms:Math.round(first.ms),rtpTimestamp:first.rtpTimestamp,width:first.width,height:first.height,receiveTimeMs:first.receiveTime,decoderProcessingMs:Number.isFinite(first.processingDuration)?Math.round(first.processingDuration*1000):null},
+    presentedKeyframeTimestampMatch:first.rtpTimestamp===key.rtpTimestamp,
+    lastOldPresentationMs:Math.round(last.ms),lastOldPresentationToDecisionMs:delta(d.decisionMs,last.ms),oldToNewPresentationMs:delta(first.ms,last.ms),
+    decisionToPresentationMs:delta(first.ms,d.decisionMs),keyframeEndToPresentationMs:delta(first.ms,keyEnd)};
+}
+try {
+  host=await joinMeeting({ticket:a,ice:uplink?ice:{},onLocalTrack:({source,stream})=>local.set(source,stream?.getTracks()[0])});
+  member=await joinMeeting({ticket:b,ice:uplink?{}:ice,autoSubscribe:false,onParticipants:p=>roster=p,onTrack,onDiagnostic:e=>{if(e.type==='layer-switch')switchDecision(e,'sdk')},onError:e=>errors.push(String(e))});
+  await Promise.all(['microphone','camera'].map(s=>host.setSource(s,true)));
+  const tracks=await until('published layers',()=>{const tracks=roster.find(p=>p.identity==='host')?.tracks;
+    return tracks?.length===2 && tracks.find(t=>t.source==='camera')?.layers?.includes('high') && tracks;},12000);
+  trackID=tracks.find(t=>t.source==='camera').id;
+  if(mode==='manual')member.setVideoLayer(trackID,'high');
+  tracks.forEach(t=>member.setSubscription(t.id,true));
+  const baseline=await verifyLayer('high',mode==='auto'?'auto':'high',{hold:4000});healthySize=[baseline.width,baseline.height];
+  const initialPlayer=players.get('camera'),initialTrack=initialPlayer.srcObject.getVideoTracks()[0];
+  const initialCount=cameraAttachments,initialSubscriptions=subscriptions.length;
+  for(const tx of latest.tx)layerSizes[tx.rid]=[tx.w,tx.h];
+  if(!layerSizes.low || !layerSizes.high || layerSizes.low[0]>=layerSizes.high[0])throw Error('ambiguous layer resolutions');
+  phase='impaired';impair={requestedMs:now()};
+  if(!(await fetch('/impair',{method:'POST'})).ok)throw Error('impairment unavailable');impair.ackMs=now();
+  let lockedHigh,low;
+  if(mode==='manual'){
+    lockedHigh=await holdHigh(baseline);
+    member.setVideoLayer(trackID,'low');
+  }
+  low=await verifyLayer('low',mode==='auto'?'auto':'low',{hold:1400});
+  restore={requestedMs:now()};const response=await fetch('/restore',{method:'POST'});restore.ackMs=now();
+  const link=await response.json(),m=link.metrics,actualKbps=Math.round(8*m.Bytes/link.durationMs);
+  phase='recovery';
+  if(!m.LossDrops||m.LossDrops!==Math.floor(m.Offered/link.dropEvery)||!m.RateWaits||!m.Delivered||m.Errors||m.Offered!==m.LossDrops+m.QueueDrops+m.Delivered||actualKbps>1.05*link.targetKbps)throw Error('invalid shaper '+JSON.stringify(link));
+  const recovery=mode==='auto'?await verifyLayer('high','auto',{hold:1000,timeout:45000}):await verifyLayer('low','low',{hold:10000});
+  if(mode==='auto' && (recovery.width<=low.width || recovery.height<=low.height)) throw Error('recovered resolution did not increase');
+  if(!Number.isFinite(minAudioPerSec)||errors.length)throw Error(errors.join(',')||'no audio evidence');
+  if(Object.values(presentation).some(p=>p.frames<2))throw Error('insufficient presented frames '+JSON.stringify(presentation));
+  const clock=await keyframeClock();
+  const switches=await Promise.all(decisions.map((d,i)=>switchTimeline(d,decisions[i+1]?.decisionMs??Infinity,clock)));
+  if(!switches.some(s=>s.to==='low') || (mode==='auto' && !switches.some(s=>s.to==='high')))throw Error('missing required layer decision');
+  const samePlayer=initialPlayer===players.get('camera'),sameTrack=initialTrack===players.get('camera')?.srcObject.getVideoTracks()[0];
+  const continuity={samePlayer,sameTrack,attachmentChanges:cameraAttachments-initialCount,extraSubscriptions:subscriptions.length-initialSubscriptions};
+  if(replacement){
+    if(samePlayer || sameTrack || continuity.extraSubscriptions!==switches.length || switches.some(s=>s.transport!=='replaced'))throw Error('expected single-track replacements '+JSON.stringify({continuity,switches}));
+  }else if(!samePlayer || !sameTrack || continuity.attachmentChanges || continuity.extraSubscriptions || switches.some(s=>s.transport!=='reused' || s.pc!==baseline.pc))throw Error('layer switch replaced active media '+JSON.stringify({continuity,switches}));
+  const timeline={impair,restore,nodeClockErrorMs:Math.ceil(1+clock.rtt/2),switches,continuity};
+  status='ok '+JSON.stringify({path,mode,timeline,baseline,lockedHigh,low,recovery,presentation,minAudioPerSec,link:{...link,actualKbps}});
+}catch(e){status=String(e)+' '+JSON.stringify({latest,decisions,subscriptions,evidence:evidence.slice(-25),errors,minAudioPerSec,presentation})}
+finally{member?.close();host?.close()}
+await fetch('/report',{method:'POST',body:status});
+</script>

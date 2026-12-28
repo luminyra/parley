@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8"><title>Parley join media order</title><body><script type="module">
+import {joinMeeting} from '/meeting.js';
+const meetings = [], errors = [], receivers = [], subscribeOrder = [], names = new Map();
+let started, speakerRoster = [], initialRoster, result;
+const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = options => capture(options.video ? {video:{width:{exact:320},height:{exact:180},frameRate:{ideal:10}}} : options);
+const elapsed = () => Math.round(performance.now() - started);
+const tracksOf = people => people.flatMap(p => p.tracks.map(t => ({...t, identity:p.identity})));
+const onError = e => errors.push(e.message);
+async function until(read, label, interval = 20) {
+  const end = performance.now() + 15000;
+  do {
+    const value = await read();
+    if (value) return value;
+    await new Promise(resolve => setTimeout(resolve, interval));
+  } while (performance.now() < end);
+  throw Error(label + ' ' + JSON.stringify({subscribeOrder,initialRoster,errors}));
+}
+// Transceiver creation observes the scheduler. Signaling sends occur independently after ICE gathering.
+const add = RTCPeerConnection.prototype.addTransceiver;
+RTCPeerConnection.prototype.addTransceiver = function(track, init) {
+  const tx = add.call(this, track, init);
+  if (started !== undefined && init?.direction === 'recvonly') receivers.push({pc:this,kind:track});
+  return tx;
+};
+const send = WebSocket.prototype.send;
+WebSocket.prototype.send = function(data) {
+  if (started !== undefined && typeof data === 'string') {
+    const m = JSON.parse(data);
+    if (m.type === 'subscribe') subscribeOrder.push({identity:names.get(m.track),ms:elapsed()});
+  }
+  return send.call(this, data);
+};
+async function inbound(pc) {
+  return [...(await pc.getStats()).values()].find(s => s.type === 'inbound-rtp');
+}
+try {
+  const {tickets,path} = await (await fetch('/tickets')).json();
+  const cameras = tickets.length - 2;
+  for (let i = 0; i <= cameras; i++) {
+    const publisher = await joinMeeting({ticket:tickets[i],autoSubscribe:false,onError,
+      onParticipants:i === cameras ? people => {speakerRoster = tracksOf(people)} : undefined});
+    meetings.push(publisher);
+    await publisher.setSource(i === cameras ? 'microphone' : 'camera', true);
+  }
+  await until(() => speakerRoster.length === cameras + 1, 'incomplete publications');
+  started = performance.now();
+  const viewer = await joinMeeting({ticket:tickets.at(-1),onError,onParticipants:people => {
+    const tracks = tracksOf(people);
+    initialRoster ??= tracks.map(t => t.source);
+    for (const t of tracks) names.set(t.id, t.identity);
+  },onTrack:t => {
+    if (!t.stream) return;
+    const el = document.createElement(t.source === 'camera' ? 'video' : 'audio');
+    el.autoplay = true; el.playsInline = true; el.muted = t.source === 'camera';
+    el.srcObject = t.stream; document.body.append(el);
+  }});
+  meetings.push(viewer);
+  const validAudioSamples = await until(async () => {
+    const audio = receivers.find(r => r.kind === 'audio');
+    if (!audio) return;
+    const s = await inbound(audio.pc);
+    if (s && s.totalSamplesReceived > s.concealedSamples) return s.totalSamplesReceived - s.concealedSamples;
+  }, 'no non-concealed samples', 10);
+  const audioFirstSamplesMs = elapsed();
+  const frames = await until(async () => {
+    const video = receivers.filter(r => r.kind === 'video');
+    if (video.length !== cameras) return;
+    const stats = await Promise.all(video.map(r => inbound(r.pc)));
+    if (stats.every(s => s?.framesDecoded > 0 && s.frameWidth > 0)) return stats.map(s => s.framesDecoded);
+  }, 'not every video decoded', 100);
+  const scheduleOrder = receivers.map(r => r.kind);
+  const audioWirePosition = 1 + subscribeOrder.findIndex(s => s.identity === 'z-speaker');
+  const record = {mode:path,initialRoster,scheduleOrder,subscribeOrder,audioWirePosition,audioFirstSamplesMs,
+    validAudioSamples,decodedVideos:frames.length,minFramesDecoded:Math.min(...frames),errors};
+  if (initialRoster?.length !== cameras + 1 || initialRoster.at(-1) !== 'microphone' || initialRoster.slice(0,-1).some(s => s !== 'camera') ||
+      scheduleOrder.length !== cameras + 1 || scheduleOrder.indexOf('audio') !== (path === 'fifo' ? cameras : 0) ||
+      subscribeOrder.length !== cameras + 1 || !audioWirePosition || subscribeOrder.some(s => !s.identity) ||
+      new Set(subscribeOrder.map(s => s.identity)).size !== cameras + 1 || errors.length) throw Error(JSON.stringify(record));
+  result = 'ok ' + JSON.stringify(record);
+} catch (e) { result = String(e) } finally { meetings.reverse().forEach(m => m.close()) }
+await fetch('/report',{method:'POST',body:result});
+</script>

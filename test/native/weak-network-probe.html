@@ -1,0 +1,101 @@
+<!doctype html><meta charset="utf-8"><title>Managed media weak network</title><body>
+<script type="module">
+import {selectedLoopbackICE} from '/probe-ice.js';
+import {joinMeeting} from '/meeting.js';
+
+const pcs = [], tracks = new Map();
+const mode = await (await fetch('/encoding')).json();
+window.RTCPeerConnection = class extends RTCPeerConnection {
+  constructor(...args) { super(...args); pcs.push(this); }
+  addTransceiver(track, init) {
+    // Exercise the SDK fallback for browsers without simulcast support.
+    if (mode==='single' && init?.sendEncodings?.length>1) throw new DOMException('Simulcast unavailable','NotSupportedError');
+    return super.addTransceiver(track,init);
+  }
+};
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function onTrack({source, stream}) {
+  tracks.get(source)?.player.remove(); tracks.delete(source);
+  if (!stream) return;
+  const player = document.createElement(source === 'microphone' ? 'audio' : 'video');
+  player.autoplay = true; player.muted = true; player.srcObject = stream; document.body.append(player);
+  tracks.set(source,{track:stream.getTracks()[0], player});
+}
+async function stats(source) {
+  const track = tracks.get(source)?.track;
+  if (!track) return;
+  const sub = pcs.find(p => p.getReceivers().some(r => r.track === track));
+  const pub = pcs.find(p => p.getSenders().some(s => s.track?.kind === track.kind));
+  if (!sub || !pub) return;
+  const [rx,tx] = await Promise.all([sub.getStats(),pub.getStats()]);
+  const r = Array.from(rx.values()).find(s => s.type === 'inbound-rtp' && s.kind === track.kind);
+  const o = Array.from(tx.values()).find(s => s.type === 'outbound-rtp' && s.kind === track.kind);
+  if (!r || !o) return;
+  const pubICE=selectedLoopbackICE(pub,tx,o), subICE=selectedLoopbackICE(sub,rx,r);
+  return {id:r.id,time:r.timestamp,pub:pubICE.path,sub:subICE.path,pubICE,subICE,packets:r.packetsReceived,lost:r.packetsLost,jitterMs:Math.round(1000*r.jitter),width:r.frameWidth,height:r.frameHeight,
+    sender:Array.from(tx.values()).filter(s=>s.type==='outbound-rtp' && s.kind===track.kind).map(s=>({id:s.id,rid:s.rid,frames:s.framesEncoded,packets:s.packetsSent,bytes:s.bytesSent,target:s.targetBitrate,limitation:s.qualityLimitationReason})), decoded:source === 'microphone' ? r.totalSamplesReceived-r.concealedSamples : r.framesDecoded};
+}
+async function snapshot() { return Promise.all(['microphone','camera'].map(stats)); }
+let sender,receiver,status;
+try {
+  const {tickets:[a,b],ice,path:direction} = await (await fetch('/tickets')).json();
+  const uplink = direction==='uplink';
+  const pub = uplink?'relay':'direct', sub = uplink?'direct':'relay';
+  sender=await joinMeeting({ticket:a,ice:uplink?ice:{}}); receiver=await joinMeeting({ticket:b,ice:uplink?{}:ice,onTrack,autoSubscribe:false,onParticipants:roster=>{
+    if (!receiver) return;
+    for(const track of roster.find(p=>p.identity==='host')?.tracks ?? []) {
+      if (track.source==='camera' && mode==='low') {
+        if (!track.layers?.includes('low') || !track.layers?.includes('high')) continue;
+        receiver.setVideoLayer(track.id,'low');
+      }
+      receiver.setSubscription(track.id,true);
+    }
+  }});
+  await Promise.all(['microphone','camera'].map(s=>sender.setSource(s,true)));
+  const deadline = performance.now()+12000;
+  let previous;
+  while (!(previous=await snapshot()).every(s=>s?.pub===pub && s.sub===sub && s.decoded>0)) {
+    if (performance.now()>deadline) throw Error('no decoded audio/video on expected ICE paths '+JSON.stringify(previous));
+    await wait(100);
+  }
+  const {member}=await (await fetch('/sources')).json();
+  const camera=member?.Subscriptions?.find(s=>s.source==='camera');
+  if (!camera || (camera.layer || 'single')!==mode) throw Error('unexpected node layer '+JSON.stringify(camera));
+  const windowMs=2000;
+  async function measure(phase,windows,baseline) {
+    const results=[];
+    for(let i=0;i<windows;i++) {
+      await wait(windowMs); const current=await snapshot();
+      const delta=current.map((s,j)=>{
+        const old=previous[j], media=j?'video':'audio';
+        if (!s || s.id!==old.id || s.pub!==pub || s.sub!==sub) throw Error(phase+' changed track or ICE path '+media+' '+JSON.stringify([s?.pubICE,s?.subICE]));
+        const packets=s.packets-old.packets, decoded=s.decoded-old.decoded, lost=s.lost-old.lost;
+        // Opus uses a 48 kHz clock. Require one second of real samples or at least 5 fps.
+        let minimum=j?10:48000;
+        if (phase==='restored') minimum=Math.max(minimum,0.75*baseline[media].decoded);
+        const sender=s.sender.map(end=>{
+          const start=old.sender.find(r=>r.id===end.id);
+          if (!start) throw Error(phase+' changed sending stream '+media);
+          return {rid:end.rid,frames:end.frames===undefined?undefined:end.frames-start.frames,packets:end.packets-start.packets,bytes:end.bytes-start.bytes,targetBps:end.target,limitation:end.limitation};
+        });
+        const sample={elapsedMs:Math.round(s.time-old.time),packets,decoded,lost,jitterMs:s.jitterMs,width:s.width,height:s.height,sender};
+        if (!(packets>0 && decoded>=minimum)) throw Error(phase+' poor '+media+' '+JSON.stringify({window:i+1,minimum,...sample}));
+        return sample;
+      });
+      results.push({audio:delta[0],video:delta[1]}); previous=current;
+    }
+    return results;
+  }
+  const baseline = await measure('baseline',1);
+  if (!(await fetch('/impair',{method:'POST'})).ok) throw Error('could not enable impairment');
+  const impaired = await measure('impaired',3);
+  const link = await (await fetch('/restore',{method:'POST'})).json();
+  const {Offered,LossDrops,QueueDrops,Delivered,RateWaits,Errors,Bytes}=link.metrics;
+  const actualKbps=Math.round(8*Bytes/link.durationMs);
+  if (!LossDrops || LossDrops!==Math.floor(Offered/link.dropEvery) || !RateWaits || !Delivered || Errors || Offered!==LossDrops+QueueDrops+Delivered || actualKbps>link.targetKbps*1.05) throw Error('link shaper failed '+JSON.stringify(link));
+  const restored = await measure('restored',2,baseline[0]);
+  status='ok '+JSON.stringify({mode,direction,publisher:pub,subscriber:sub,ice:previous.map(s=>[s.pubICE,s.subICE]),windowMs,baseline,impaired,restored,link:{...link,actualKbps}});
+} catch (e) { status=e.message; }
+finally { receiver?.close(); sender?.close(); }
+await fetch('/report',{method:'POST',body:status});
+</script>

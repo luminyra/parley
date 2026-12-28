@@ -15,7 +15,9 @@ try{
  async function audible(){
  let hz=0,hits=0;for(let i=0;i<120&&hits<4;i++){await new Promise(r=>setTimeout(r,100));if(!analyser)continue;let bins=new Float32Array(analyser.frequencyBinCount);analyser.getFloatFrequencyData(bins);let peak=bins.indexOf(Math.max(...bins));hz=peak*ac.sampleRate/analyser.fftSize;hits=Math.abs(hz-cfg.expected)<20&&bins[peak]>-55?hits+1:0}
  const stats=await call.pc.getStats();let kind='',codec='',packets=0;for(const x of stats.values()){if(x.type==='transport'){const pair=stats.get(x.selectedCandidatePairId);kind=stats.get(pair?.localCandidateId)?.candidateType??''}if(x.type==='inbound-rtp'&&x.kind==='audio'){packets=x.packetsReceived;codec=stats.get(x.codecId)?.mimeType??''}}
- await report({hz,hits,kind,codec,packets,state,allowed});
+ const sender=[...stats.values()].find(x=>x.type==='outbound-rtp');
+ const diagnostics=JSON.stringify({sent:sender?.packetsSent,audioContext:ac.state,direction:call.pc.getTransceivers()[0]?.currentDirection,analyser:!!analyser});
+ await report({hz,hits,kind,codec,packets,state,allowed,enabled:dest.stream.getAudioTracks()[0].enabled,diagnostics});
  }
  await audible();
  for(;;){const response=await fetch(location.pathname+'/command',{cache:'no-store'});if(!response.ok)break;
