@@ -1,0 +1,96 @@
+syntax = "proto3";
+package parley.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/luminyra/parley/api/gen/go/parley/v1;parleyv1";
+
+// Trusted application backends only. The application key selects the tenant;
+// no caller supplies an app ID. Guest credentials are not application keys.
+service BackendService {
+  rpc CreateMeeting(CreateMeetingRequest) returns (Session);
+  rpc IssueHostTicket(SessionRequest) returns (Ticket);
+  rpc CreateInvitation(SessionRequest) returns (Invitation);
+  rpc ListGuests(SessionRequest) returns (ListGuestsResponse);
+  rpc ControlGuest(ControlGuestRequest) returns (GuestControl);
+  rpc SetMicrophonePolicy(SetMicrophonePolicyRequest) returns (MicrophonePolicy);
+  rpc EndSession(SessionRequest) returns (EndSessionResponse);
+  rpc GetUsage(GetUsageRequest) returns (DailyUsage);
+}
+message CreateMeetingRequest {
+  string request_id = 1; // Stable per app for retries with the same input.
+  string owner_id = 2; // Validated by the calling backend.
+  string title = 3;
+  int32 capacity = 4; // Zero uses the service default.
+}
+message SessionRequest {
+  string session_id = 1;
+}
+message Session {
+  string session_id = 1;
+  string meeting_id = 2;
+  string owner_id = 3;
+  string title = 4;
+  int32 capacity = 5;
+  bool closed = 6;
+  bool all_muted = 7;
+}
+message Ticket {
+  string url = 1;
+  string token = 2;
+  string role = 3;
+  string protocol = 4;
+}
+message Invitation {
+  string guest_id = 1;
+  string invitation = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+message Guest {
+  string guest_id = 1;
+  string name = 2;
+  string state = 3;
+  bool muted = 4;
+  bool media_pending = 5;
+}
+message ListGuestsResponse {
+  repeated Guest guests = 1;
+}
+enum GuestAction {
+  GUEST_ACTION_UNSPECIFIED = 0;
+  GUEST_ACTION_ADMIT = 1;
+  GUEST_ACTION_DENY = 2;
+  GUEST_ACTION_MUTE = 3;
+  GUEST_ACTION_UNMUTE = 4;
+  GUEST_ACTION_REMOVE = 5;
+}
+message ControlGuestRequest {
+  string session_id = 1;
+  string guest_id = 2;
+  GuestAction action = 3;
+}
+// Mute/pending are present for media controls, absent for admission decisions.
+message GuestControl {
+  string state = 1;
+  optional bool muted = 2;
+  optional bool media_pending = 3;
+}
+message SetMicrophonePolicyRequest {
+  string session_id = 1;
+  optional bool muted = 2;
+}
+message MicrophonePolicy {
+  bool all_muted = 1;
+}
+message EndSessionResponse {
+  bool ended = 1;
+}
+message GetUsageRequest {
+  string day = 1;
+} // UTC YYYY-MM-DD.
+message DailyUsage {
+  string day = 1;
+  int64 sessions_created = 2;
+  int64 observed_connections = 3;
+  int64 observed_participant_seconds = 4;
+}
