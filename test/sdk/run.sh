@@ -23,7 +23,7 @@ cleanup() {
 }
 trap cleanup EXIT
 (cd sdk && go mod download all)
-go build -tags parley_native -o "$work/parley" ./cmd/parley &
+go build -o "$work/parley" ./cmd/parley &
 build=$!
 go build -o "$work/parley-rtc" ./cmd/parley-rtc
 wait "$build"
@@ -60,7 +60,7 @@ for _ in $(seq 1 60); do
   sleep .3
 done
 read -r PARLEY_LISTEN PARLEY_GRPC_LISTEN PARLEY_RTC_LISTEN PARLEY_RTC_ADMIN_LISTEN < <(python3 -I -c 'import socket;s=[socket.socket() for _ in range(4)];[p.bind(("127.0.0.1",0)) for p in s];print(*["127.0.0.1:%d"%p.getsockname()[1] for p in s])')
-export PARLEY_LISTEN PARLEY_GRPC_LISTEN PARLEY_RTC_LISTEN PARLEY_RTC_ADMIN_LISTEN PARLEY_MEDIA=native
+export PARLEY_LISTEN PARLEY_GRPC_LISTEN PARLEY_RTC_LISTEN PARLEY_RTC_ADMIN_LISTEN
 PARLEY_RTC_KEY=$(openssl rand -hex 32)
 export PARLEY_RTC_KEY PARLEY_RTC_ADMIN_URL="http://$PARLEY_RTC_ADMIN_LISTEN" PARLEY_RTC_PUBLIC_URL="ws://$PARLEY_RTC_LISTEN/rtc/v1"
 export PARLEY_GRPC_TLS_CERT="$work/cert.pem" PARLEY_GRPC_TLS_KEY="$work/key.pem"

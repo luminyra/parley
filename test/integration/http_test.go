@@ -1,11 +1,8 @@
 package integration
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -14,8 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/livekit/protocol/auth"
-	adapter "github.com/luminyra/parley/internal/media/livekit"
+	"github.com/luminyra/parley/internal/media"
 	"github.com/luminyra/parley/internal/meeting"
 )
 
@@ -34,7 +30,7 @@ func TestRejectWrongCredentialTypes(t *testing.T) {
 func TestGuestFlow(t *testing.T) {
 	dsn := os.Getenv("PARLEY_TEST_DATABASE")
 	if dsn == "" {
-		t.Skip("run test/integration.sh for disposable PostgreSQL and LiveKit")
+		t.Skip("run test/integration.sh for disposable PostgreSQL")
 	}
 	ctx := t.Context()
 	db, e := pgxpool.New(ctx, dsn)
@@ -42,10 +38,8 @@ func TestGuestFlow(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer db.Close()
-	addr := os.Getenv("PARLEY_TEST_MEDIA")
-	sec := os.Getenv("PARLEY_TEST_SECRET")
-	lk := adapter.New(addr, "ws"+strings.TrimPrefix(addr, "http"), "testkey", sec)
-	s := meeting.Service{DB: db, Media: lk}
+	client, ws := localNode(t)
+	s := meeting.Service{DB: db, Media: client}
 	if e = s.Migrate(ctx); e != nil {
 		t.Fatal(e)
 	}
@@ -61,9 +55,7 @@ func TestGuestFlow(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	h := http.NewServeMux()
-	h.Handle("POST /hooks/livekit", s.PresenceHandler(lk.DecodePresence))
-	h.Handle("/", s.Handler())
+	h := s.Handler()
 	type reply struct {
 		Code int
 		Data map[string]any
@@ -135,52 +127,30 @@ func TestGuestFlow(t *testing.T) {
 	}
 	must(req("POST", base+"/guests/"+ids[1-win]+"/deny", a, ""), 200)
 	must(req("POST", "/v1/guest/ticket", creds[1-win], ""), 403)
-	tk := must(req("POST", "/v1/guest/ticket", creds[win], ""), 200)["token"].(string)
-	v, e := auth.ParseAPIToken(tk)
-	if e != nil {
-		t.Fatal(e)
+	ticket := must(req("POST", "/v1/guest/ticket", creds[win], ""), 200)
+	if ticket["role"] != "guest" || ticket["protocol"] != media.NativeV1Protocol || ticket["url"] != ws {
+		t.Fatal("incorrect invitation ticket")
 	}
-	_, g, e := v.Verify(sec)
-	if e != nil {
-		t.Fatal(e)
+	peer, err := signal(ws, ticket["token"].(string))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if g.Video.Room != "p-"+sid || !g.Video.RoomJoin || g.Video.RoomAdmin || g.Video.GetCanPublishData() || g.Video.GetCanUpdateOwnMetadata() || g.Attributes["role"] != "guest" || v.Identity() != "g-"+ids[win] {
-		t.Fatal("guest grant has wrong scope")
+	defer peer.Close()
+	if replay, err := signal(ws, ticket["token"].(string)); err == nil {
+		replay.Close()
+		t.Fatal("used ticket accepted")
 	}
-	// Deliver a signed leave before its join, then replay it. No reservation or replay adds seconds.
-	start := time.Now().UTC().Truncate(time.Second)
-	if _, e = db.Exec(ctx, `UPDATE parley_sessions SET created_at=$2 WHERE id=$1`, sid, start.Add(-time.Minute)); e != nil {
-		t.Fatal(e)
+	if err = s.Reconcile(ctx); err != nil {
+		t.Fatal(err)
 	}
-	push := func(kind string, when time.Time) {
-		payload := fmt.Sprintf(`{"event":%q,"createdAt":"%d","room":{"name":%q},"participant":{"sid":"PA_1","identity":%q,"joinedAt":"%d"}}`, kind, when.Unix(), "p-"+sid, v.Identity(), start.Add(-30*time.Second).Unix())
-		digest := sha256.Sum256([]byte(payload))
-		signature, e := auth.NewAccessToken("testkey", sec).SetSha256(base64.StdEncoding.EncodeToString(digest[:])).ToJWT()
-		if e != nil {
-			t.Fatal(e)
-		}
-		r := httptest.NewRequest("POST", "/hooks/livekit", strings.NewReader(payload))
-		r.Header.Set("Authorization", signature)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != 200 {
-			t.Fatalf("webhook status %d", w.Code)
-		}
-	}
-	push("participant_left", start)
-	push("participant_joined", start.Add(-30*time.Second))
-	push("participant_left", start)
-	day := start.Format(time.DateOnly)
-	q := "/v1/backend/usage?day=" + day
+	q := "/v1/backend/usage?day=" + time.Now().UTC().Format(time.DateOnly)
 	stats := must(req("GET", q, a, ""), 200)
-	want := min(30, start.Hour()*3600+start.Minute()*60+start.Second())
-	if stats["observedParticipantSeconds"] != float64(want) {
-		t.Fatalf("bad stats: %v", stats)
+	if stats["observedConnections"] != float64(1) {
+		t.Fatalf("bad usage: %v", stats)
 	}
 	if must(req("GET", q, b, ""), 200)["observedConnections"] != float64(0) {
 		t.Fatal("cross-tenant usage")
 	}
-	must(req("POST", "/hooks/livekit", a, "{}"), 401)
 	must(req("POST", base+"/end", b, ""), 404)
 	must(req("POST", base+"/end", a, ""), 200)
 	must(req("POST", "/v1/guest/ticket", creds[win], ""), 410)

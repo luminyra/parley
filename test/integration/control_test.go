@@ -13,12 +13,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	lk "github.com/livekit/protocol/livekit"
 	"github.com/luminyra/parley/internal/media"
-	adapter "github.com/luminyra/parley/internal/media/livekit"
+	"github.com/luminyra/parley/internal/media/native"
 	"github.com/luminyra/parley/internal/meeting"
+	"github.com/luminyra/parley/internal/rtc"
+	"github.com/pion/webrtc/v4"
 	"golang.org/x/net/websocket"
-	"google.golang.org/protobuf/proto"
+	"io"
 )
 
 type fixture struct {
@@ -40,9 +41,8 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(e)
 	}
 	t.Cleanup(db.Close)
-	addr := os.Getenv("PARLEY_TEST_MEDIA")
-	ws := "ws" + strings.TrimPrefix(addr, "http")
-	f := &fixture{t: t, ws: ws, s: meeting.Service{DB: db, Media: adapter.New(addr, ws, "testkey", os.Getenv("PARLEY_TEST_SECRET"))}, app: "app-" + uuid.NewString()}
+	client, ws := localNode(t)
+	f := &fixture{t: t, ws: ws, s: meeting.Service{DB: db, Media: client}, app: "app-" + uuid.NewString()}
 	if e = f.s.Migrate(t.Context()); e != nil {
 		t.Fatal(e)
 	}
@@ -98,33 +98,115 @@ func (f *fixture) state(id string) string {
 	return state
 }
 
-// Use the normal SDK signalling transport to register a real LiveKit participant;
-// no media tracks or hardware devices are needed to inspect its effective grants.
-func signal(addr, token string) (*websocket.Conn, error) {
-	cfg, e := websocket.NewConfig(addr+"/rtc?protocol=12&auto_subscribe=0", "http://localhost")
-	if e != nil {
-		return nil, e
+func localNode(t *testing.T) (*native.Client, string) {
+	t.Helper()
+	public := httptest.NewUnstartedServer(nil)
+	url := "ws://" + public.Listener.Addr().String() + rtc.SignalPath
+	key := uuid.NewString()
+	node, err := rtc.New(url, key)
+	if err != nil {
+		t.Fatal(err)
 	}
-	cfg.Header.Set("Authorization", "Bearer "+token)
-	ws, e := websocket.DialConfig(cfg)
-	if e != nil {
-		return nil, e
+	public.Config.Handler = node.Public()
+	public.Start()
+	t.Cleanup(public.Close)
+	admin := httptest.NewServer(node.Admin())
+	t.Cleanup(admin.Close)
+	client, err := native.New(admin.URL, key)
+	if err != nil {
+		t.Fatal(err)
 	}
-	ws.SetReadDeadline(time.Now().Add(4 * time.Second))
-	var buf []byte
-	if e = websocket.Message.Receive(ws, &buf); e == nil {
-		var msg lk.SignalResponse
-		e = proto.Unmarshal(buf, &msg)
-		if e == nil && msg.GetJoin() == nil {
-			e = errors.New("no join response")
-		}
-	}
-	if e != nil {
-		ws.Close()
-		return nil, e
-	}
-	return ws, nil
+	return client, url
 }
+
+type voicePeer struct {
+	*websocket.Conn
+	pc *webrtc.PeerConnection
+}
+
+func (p *voicePeer) Close() error { return errors.Join(p.Conn.Close(), p.pc.Close()) }
+func signal(addr, token string) (_ io.Closer, err error) {
+	ws, err := websocket.Dial(addr, "", strings.TrimSuffix("http"+strings.TrimPrefix(addr, "ws"), rtc.SignalPath))
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			ws.Close()
+		}
+	}()
+	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			pc.Close()
+		}
+	}()
+	connected := make(chan struct{}, 1)
+	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
+		if s == webrtc.PeerConnectionStateConnected {
+			select {
+			case connected <- struct{}{}:
+			default:
+			}
+		}
+	})
+	if _, err = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeAudio); err != nil {
+		return nil, err
+	}
+	offer, err := pc.CreateOffer(nil)
+	if err != nil {
+		return nil, err
+	}
+	gather := webrtc.GatheringCompletePromise(pc)
+	if err = pc.SetLocalDescription(offer); err != nil {
+		return nil, err
+	}
+	<-gather
+	ws.SetDeadline(time.Now().Add(10 * time.Second))
+	if err = websocket.JSON.Send(ws, map[string]string{"type": "offer", "token": token, "sdp": pc.LocalDescription().SDP}); err != nil {
+		return nil, err
+	}
+	var answer struct{ Type, SDP string }
+	if err = websocket.JSON.Receive(ws, &answer); err != nil {
+		return nil, err
+	}
+	if answer.Type != "answer" {
+		return nil, errors.New("offer rejected")
+	}
+	if err = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer.SDP}); err != nil {
+		return nil, err
+	}
+	select {
+	case <-connected:
+	case <-time.After(8 * time.Second):
+		return nil, errors.New("media connection timeout")
+	}
+	ws.SetDeadline(time.Time{})
+	return &voicePeer{ws, pc}, nil
+}
+
+// The client and server observe ICE connection completion independently.
+func (f *fixture) connectedGuest() media.Connection {
+	f.t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		snap, err := f.s.Media.Snapshot(f.t.Context(), f.sid)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if len(snap.Connections) == 1 {
+			return snap.Connections[0]
+		}
+		if len(snap.Connections) > 1 || time.Now().After(deadline) {
+			f.t.Fatalf("unexpected roster: %+v", snap.Connections)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestLiveModeration(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
@@ -140,10 +222,8 @@ func TestLiveModeration(t *testing.T) {
 	defer ws.Close()
 	roster := func(muted bool) {
 		t.Helper()
-		snap, e := f.s.Media.Snapshot(ctx, f.sid)
-		ps := snap.Connections
-		if e != nil || len(ps) != 1 || ps[0].Access != media.GuestProfile(muted) {
-			t.Fatalf("unexpected roster/microphone permission: count=%d err=%v", len(ps), e)
+		if p := f.connectedGuest(); p.Access != media.GuestProfile(muted) {
+			t.Fatalf("unexpected microphone permission: %+v", p.Access)
 		}
 	}
 	roster(false)
@@ -165,7 +245,7 @@ func TestLiveModeration(t *testing.T) {
 	f.post(f.base+"/microphone-policy", f.key, `{"muted":false}`, 200)
 	f.tick()
 	roster(false)
-	// Drop webhook delivery: a snapshot still discovers the live SID.
+	// A snapshot discovers the live connection.
 	var n int
 	if e = f.s.DB.QueryRow(ctx, `SELECT count(*) FROM parley_presences WHERE session_id=$1 AND left_at IS NULL`, f.sid).Scan(&n); e != nil || n != 1 {
 		t.Fatal("presence not repaired", n, e)
@@ -180,7 +260,7 @@ func TestLiveModeration(t *testing.T) {
 	}
 	if again, e := signal(f.ws, ticket); e == nil {
 		again.Close()
-		t.Fatal("LiveKit accepted revoked join ticket")
+		t.Fatal("RTC accepted revoked join ticket")
 	}
 	f.post(path+"remove", f.key, "", 200)
 	f.post(npath, f.key, "", 200)
@@ -253,10 +333,8 @@ func TestMuteBeforeFirstJoin(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer ws.Close()
-	snap, e := f.s.Media.Snapshot(t.Context(), f.sid)
-	ps := snap.Connections
-	if e != nil || len(ps) != 1 || ps[0].Access != media.CameraOnly {
-		t.Fatal("fresh join did not inherit mute", e)
+	if p := f.connectedGuest(); p.Access != media.ListenOnly {
+		t.Fatalf("fresh join did not inherit mute: %+v", p.Access)
 	}
 }
 

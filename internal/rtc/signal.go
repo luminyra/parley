@@ -19,6 +19,12 @@ import (
 //go:embed demo.html
 var demo []byte
 
+//go:embed meeting.js
+var meetingJS []byte
+
+//go:embed meeting.html
+var meetingHTML []byte
+
 //go:embed voice.js
 var voice []byte
 
@@ -122,6 +128,15 @@ func (c *continuity) translate(source string, p *rtp.Packet, now time.Time) {
 
 func (n *Node) Public() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /meeting.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Write(meetingJS)
+	})
+	mux.HandleFunc("GET /meeting", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(meetingHTML)
+	})
 	mux.HandleFunc("GET /voice.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		w.Write(voice)
@@ -132,20 +147,25 @@ func (n *Node) Public() http.Handler {
 		w.Write(demo)
 	})
 	ws := websocket.Server{Handshake: func(_ *websocket.Config, r *http.Request) error {
-		if o := r.Header.Get("Origin"); o != "" && o != n.origin {
+		if o := r.Header.Get("Origin"); o != "" && !n.allowsOrigin(o) {
 			return errors.New("wrong origin")
 		}
 		return nil
 	}, Handler: n.signal}
-	mux.HandleFunc("GET "+SignalPath, func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case n.slots <- struct{}{}:
-			defer func() { <-n.slots }()
-			ws.ServeHTTP(w, r)
-		default:
-			http.Error(w, "busy", 503)
-		}
-	})
+	serve := func(path string, ws websocket.Server) {
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case n.slots <- struct{}{}:
+				defer func() { <-n.slots }()
+				ws.ServeHTTP(w, r)
+			default:
+				http.Error(w, "busy", 503)
+			}
+		})
+	}
+	serve(SignalPath, ws)
+	ws.Handler = n.managedSignal
+	serve(ManagedSignalPath, ws)
 	return mux
 }
 func onlyAudio(raw string) bool {

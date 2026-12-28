@@ -29,7 +29,8 @@ func dial(t *testing.T, srv *httptest.Server, path string) *websocket.Conn {
 // A write timeout covers one write, not the rest of the call: idle past it, the
 // node must still answer a ping, and the same call must still carry controls.
 func TestCallOutlivesWriteTimeout(t *testing.T) {
-	n, e := New("ws://localhost:7880/rtc/v1", uuid.NewString())
+	local := NetworkConfig{LoopbackOnly: true}
+	n, e := NewWithNetwork("ws://localhost:7880/rtc/v1", uuid.NewString(), local)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -40,7 +41,11 @@ func TestCallOutlivesWriteTimeout(t *testing.T) {
 	if !ok {
 		t.Fatal("issue")
 	}
-	pc, e := webrtc.NewPeerConnection(webrtc.Configuration{})
+	var settings webrtc.SettingEngine
+	if e := local.configure(&settings); e != nil {
+		t.Fatal(e)
+	}
+	pc, e := webrtc.NewAPI(webrtc.WithSettingEngine(settings)).NewPeerConnection(webrtc.Configuration{})
 	if e != nil {
 		t.Fatal(e)
 	}

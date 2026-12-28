@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -50,20 +51,18 @@ func run() error {
 		return e
 	}
 	mux := http.NewServeMux()
-	switch os.Getenv("PARLEY_MEDIA") {
-	case "native":
-		client, err := native.New(os.Getenv("PARLEY_RTC_ADMIN_URL"), os.Getenv("PARLEY_RTC_KEY"))
+	client, err := native.New(os.Getenv("PARLEY_RTC_ADMIN_URL"), os.Getenv("PARLEY_RTC_KEY"))
+	if err != nil {
+		return err
+	}
+	s.Media = client
+	issuer, audience, tenants := os.Getenv("PARLEY_WARD_ISSUER"), os.Getenv("PARLEY_ADMIN_APP"), os.Getenv("PARLEY_ADMIN_TENANTS")
+	if issuer != "" || audience != "" || tenants != "" {
+		admin, err := s.AdminHandler(issuer, audience, strings.Fields(tenants))
 		if err != nil {
 			return err
 		}
-		s.Media = client
-		s.MaxCapacity = 2
-	case "", "livekit":
-		if e = configureLiveKit(&s, mux); e != nil {
-			return e
-		}
-	default:
-		return errors.New("unknown PARLEY_MEDIA")
+		mux.Handle("/v1/admin/", admin)
 	}
 	mux.Handle("/", s.Handler())
 	if e = pool.Ping(ctx); e != nil {

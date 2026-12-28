@@ -7,23 +7,32 @@ import (
 	"time"
 )
 
-var (
-	ErrUnavailable     = errors.New("media unavailable")
-	ErrInvalidEvent    = errors.New("invalid presence event")
-	ErrUnverifiedEvent = errors.New("unverified presence event")
-)
+var ErrUnavailable = errors.New("media unavailable")
 
 type Join struct {
 	SessionID               string
 	Capacity                int
 	Identity, Name, Role    string
 	Microphone, ScreenShare bool
+	Policy                  string // empty for an invitation-based meeting
+	Generation              int64  // positive for one managed membership, including its ticket refreshes
 }
+
+const (
+	PolicyAudio = "audio"
+	PolicyVideo = "video"
+
+	NativeV1Protocol = "parley-rtc.v1"
+	NativeV2Protocol = "parley-rtc.v2"
+)
+
 type Ticket struct {
-	Protocol string `json:"protocol,omitempty"`
-	URL      string `json:"url"`
-	Token    string `json:"token"`
-	Role     string `json:"role"`
+	AdmissionRequired bool      `json:"admissionRequired,omitempty"`
+	Protocol          string    `json:"protocol,omitempty"`
+	URL               string    `json:"url"`
+	Token             string    `json:"token"`
+	Role              string    `json:"role"`
+	ExpiresAt         time.Time `json:"expiresAt"`
 }
 
 // GuestAccess represents exact guest profiles. Extra privileges or an unknown
@@ -32,28 +41,54 @@ type GuestAccess int
 
 const (
 	OtherAccess GuestAccess = iota
-	CameraOnly
-	CameraAndMicrophone
+	ListenOnly
+	MicrophoneAllowed
 )
 
 func GuestProfile(muted bool) GuestAccess {
 	if muted {
-		return CameraOnly
+		return ListenOnly
 	}
-	return CameraAndMicrophone
+	return MicrophoneAllowed
+}
+
+type PublishedSources struct {
+	Microphone bool `json:"microphone"`
+	Camera     bool `json:"camera"`
+	Screen     bool `json:"screen"`
+}
+
+// FirstMedia is a one-time receiver observation, independent of speaker output.
+type FirstMedia struct {
+	ElapsedMS int    `json:"elapsedMs"`
+	Path      string `json:"path"`
+}
+
+type Subscription struct {
+	Layer     string      `json:"layer,omitempty"`
+	Publisher string      `json:"publisher"`
+	Source    string      `json:"source"`
+	Connected bool        `json:"connected"`
+	First     *FirstMedia `json:"first,omitempty"`
 }
 
 type Connection struct {
-	ID, Identity string
-	JoinedAt     time.Time // zero if unknown
-	Access       GuestAccess
+	Subscriptions []Subscription    `json:",omitempty"`
+	Published     *PublishedSources `json:",omitempty"` // nil for nodes or protocols without source reporting
+	ID, Identity  string
+	JoinedAt      time.Time // zero if unknown
+	Access        GuestAccess
+	Policy, Role  string // policy is populated only for an exact managed grant
+	Microphone    bool
+	Generation    int64
 }
+
+func (c Connection) MatchesMember(policy, role string, microphone bool) bool {
+	return (policy == PolicyAudio || policy == PolicyVideo) && (role == "host" || role == "member") &&
+		c.Policy == policy && c.Role == role && c.Microphone == microphone
+}
+
 type Snapshot struct {
 	Exists      bool
 	Connections []Connection
-}
-type Presence struct {
-	SessionID, ConnectionID, Identity string
-	JoinedAt                          time.Time
-	LeftAt                            *time.Time
 }

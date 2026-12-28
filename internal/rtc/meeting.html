@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parley 原生多人会议</title>
+<style>
+body{font:1rem/1.55 system-ui;max-width:68rem;margin:2rem auto;padding:0 1rem}label,button{margin:.25rem}figure{margin:.5rem 0}video{max-width:100%;max-height:19rem;background:#17202a}#media{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}
+</style>
+<h1>原生多人会议</h1>
+<p>使用自己的受管会议媒体票。入会默认关闭麦克风、摄像头和屏幕共享。<a href="/">双人语音 v1 演示</a></p>
+<form id="joinForm"><label>入会票 <input id="ticket" type="password" autocomplete="off" required></label>
+<label>业务后端重新领票路径（可选） <input id="renew" placeholder="/my-session/rtc-ticket"></label>
+<button id="join">加入</button></form>
+<p id="controls"><button id="microphone" disabled>打开麦克风</button><button id="camera" disabled>打开摄像头</button><button id="screen" disabled>共享屏幕</button><button id="leave" disabled>离开</button></p>
+<p role="status" id="status">尚未加入</p><p role="alert" id="error"></p><h2>成员</h2><ul id="people"></ul><h2>音视频</h2><div id="media"></div>
+<h2>连接诊断</h2><p id="joinMetric"></p><p id="mediaMetric"></p>
+<script type="module">
+import {joinMeeting, meetingProtocol} from '/meeting.js';
+import {ticketRefresher} from '/voice.js';
+const $ = id => document.getElementById(id);
+const labels = {microphone:'麦克风',camera:'摄像头',screen:'屏幕'};
+const status = {connecting:'正在加入',connected:'已连接',reconnecting:'正在重新领票',closed:'已离开',ended:'会议已结束',removed:'已被移出',unauthorized:'身份已失效',waiting:'正在等候',replaced:'已在其他设备加入',disconnected:'连接已断开'};
+let session;
+function media(s,id,stream,source,name,self) {
+  const old=s.elements.get(id);
+  if(old){old.querySelector('audio,video').srcObject=null;old.remove();s.elements.delete(id)}
+  if(!stream || (self && source==='microphone'))return;
+  const fig=document.createElement('figure'), cap=document.createElement('figcaption');
+  const el=document.createElement(source==='microphone'?'audio':'video');
+  el.autoplay=true;el.controls=true;el.muted=self;el.playsInline=true;
+  cap.textContent=name+' · '+labels[source];fig.append(cap,el);$('media').append(fig);el.srcObject=stream;s.elements.set(id,fig);
+}
+function controls(s) {
+  $('join').disabled=Boolean(s);$('leave').disabled=!s;
+  for(const k of Object.keys(labels)){
+    $(k).disabled=!s?.call||s.phase!=='connected'||s.pending.has(k);
+    $(k).textContent=(s?.enabled.has(k)?'停止':'开启')+labels[k];
+  }
+}
+function participants(s, list) {
+  s.people=list;s.names=new Map(list.map(p=>[p.identity,p.name||p.identity]));
+  $('people').replaceChildren(...list.map(p=>{
+    const li=document.createElement('li');li.textContent=(p.name||p.identity)+' ('+p.identity+')';
+    if(s.call && p.identity!==s.call.identity) for(const t of p.tracks){
+      if(t.source==='microphone'||!t.layers?.includes('low')||!t.layers.includes('high'))continue;
+      const label=document.createElement('label'),sel=document.createElement('select');
+      label.textContent=(p.name||p.identity)+'的'+labels[t.source]+'画质 ';sel.add(new Option('自动','auto'));sel.add(new Option('高清','high'));sel.add(new Option('低清','low'));
+      sel.value=s.call.getVideoLayerPreference(t.id);sel.onchange=()=>s.call.setVideoLayer(t.id,sel.value);label.append(sel);li.append(label);
+    }
+    return li;
+  }));
+}
+function resetMetrics(){$('joinMetric').textContent='';$('mediaMetric').textContent=''}
+function clear(s){for(const fig of s.elements.values()){fig.querySelector('audio,video').srcObject=null;fig.remove()}s.elements.clear();$('people').replaceChildren();resetMetrics()}
+function close(){const s=session;if(!s)return;s.abort.abort();s.call?.close();if(s===session){session=null;clear(s);controls(null)}}
+$('leave').onclick=close;window.addEventListener('pagehide',close);
+for(const k of Object.keys(labels)) $(k).onclick=async()=>{
+  const s=session;if(!s?.call||s.pending.has(k))return;s.pending.add(k);controls(s);$('error').textContent='';
+  try{await s.call.setSource(k,!s.enabled.has(k))}catch(e){if(session===s&&e.name!=='AbortError')$('error').textContent='无法使用'+labels[k]+'：'+e.message}
+  finally{s.pending.delete(k);if(session===s)controls(s)}
+};
+$('joinForm').onsubmit=async e=>{
+  e.preventDefault();if(session)return;
+  const token=$('ticket').value.trim();$('ticket').value='';$('error').textContent='';
+  const s=session={abort:new AbortController(),elements:new Map(),names:new Map(),enabled:new Set(),pending:new Set()};controls(s);
+  try{
+    s.call=await joinMeeting({ticket:{protocol:meetingProtocol,token,url:(location.protocol==='https:'?'wss://':'ws://')+location.host+'/rtc/v2'},signal:s.abort.signal,
+      refreshTicket:$('renew').value?ticketRefresher($('renew').value):undefined,
+      onParticipants(ps){if(session===s)participants(s,ps)},
+      onTrack({id,identity,source,stream}){if(session===s)media(s,id,stream,source,s.names.get(identity)||identity,false)},
+      onLocalTrack({source,stream}){if(session!==s)return;if(stream)s.enabled.add(source);else s.enabled.delete(source);media(s,'local/'+source,stream,source,'我',true);controls(s)},
+      onError(e){if(session===s)$('error').textContent=e.message},
+      onDiagnostic(d){if(session!==s)return;
+        if(d.type==='first-media'){
+          const path={direct:'直连节点',relay:'经 TURN 中继',unknown:'路径未知'}[d.path];
+          $('mediaMetric').textContent='最近收到 '+(s.names.get(d.identity)||d.identity)+' 的'+labels[d.source]+'，从开始订阅到首个'+(d.source==='microphone'?'音频样本':'解码帧')+'用时 '+d.elapsedMs+' ms（'+path+'）';
+        }else if(d.type==='joined'||d.type==='reconnected') $('joinMetric').textContent=(d.type==='joined'?'入会':'重新入会')+'信令用时 '+d.elapsedMs+' ms';
+      },
+      onState(phase){if(session!==s)return;s.phase=phase;$('status').textContent=status[phase]||phase;if(phase==='connecting'||phase==='reconnecting')resetMetrics();if(!['connected','connecting','reconnecting'].includes(phase)){clear(s);session=null}controls(session)}
+    });if(session!==s)s.call.close();else {controls(s);participants(s,s.people||[])}
+  }catch(err){if(session===s){$('error').textContent=err.message;close()}}
+};
+</script></html>

@@ -32,7 +32,7 @@ func (c *Client) call(ctx context.Context, path string, in, out any) error {
 	if e != nil {
 		return e
 	}
-	req, e := http.NewRequestWithContext(ctx, "POST", c.base+"/v1/"+path, bytes.NewReader(b))
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
 	if e != nil {
 		return e
 	}
@@ -52,9 +52,24 @@ func (c *Client) call(ctx context.Context, path string, in, out any) error {
 	return nil
 }
 func (c *Client) Issue(ctx context.Context, j media.Join) (out media.Ticket, e error) {
-	e = c.call(ctx, "issue", j, &out)
-	if e != nil {
-		e = errors.Join(media.ErrUnavailable, e)
+	path, protocol, signal := "/v1/issue", media.NativeV1Protocol, "/rtc/v1"
+	if j.Policy != "" {
+		// A dedicated endpoint prevents older v1 nodes from interpreting a
+		// managed host grant as an invitation ticket with different rights.
+		if (j.Policy != media.PolicyAudio && j.Policy != media.PolicyVideo) || (j.Role != "member" && j.Role != "host") || j.Generation <= 0 {
+			return media.Ticket{}, media.ErrUnavailable
+		}
+		path, protocol, signal = "/v2/issue", media.NativeV2Protocol, "/rtc/v2"
+	} else if (j.Role != "host" && j.Role != "guest") || j.Generation != 0 {
+		return media.Ticket{}, media.ErrUnavailable
+	}
+	if err := c.call(ctx, path, j, &out); err != nil {
+		return media.Ticket{}, errors.Join(media.ErrUnavailable, err)
+	}
+	u, err := url.Parse(out.URL)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "ws" && u.Scheme != "wss") || u.EscapedPath() != signal ||
+		out.Protocol != protocol || out.Role != j.Role || out.Token == "" || !out.ExpiresAt.After(time.Now()) {
+		return media.Ticket{}, media.ErrUnavailable
 	}
 	return
 }
@@ -65,15 +80,25 @@ type Target struct {
 }
 
 func (c *Client) Snapshot(ctx context.Context, id string) (out media.Snapshot, e error) {
-	e = c.call(ctx, "snapshot", Target{SessionID: id}, &out)
+	e = c.call(ctx, "/v1/snapshot", Target{SessionID: id}, &out)
 	return
 }
 func (c *Client) Close(ctx context.Context, id string) error {
-	return c.call(ctx, "close", Target{SessionID: id}, nil)
+	return c.call(ctx, "/v1/close", Target{SessionID: id}, nil)
 }
 func (c *Client) Remove(ctx context.Context, id, identity string) (time.Duration, error) {
-	return 0, c.call(ctx, "remove", Target{SessionID: id, Identity: identity}, nil)
+	return 0, c.call(ctx, "/v1/remove", Target{SessionID: id, Identity: identity}, nil)
 }
+
+func (c *Client) RemoveMember(ctx context.Context, id, identity string) (time.Duration, error) {
+	// The native node discards both the unused ticket and the current peer.
+	return c.Remove(ctx, id, identity)
+}
+
+func (c *Client) MuteMicrophone(ctx context.Context, id, identity string) error {
+	return c.call(ctx, "/v1/mute-microphone", Target{SessionID: id, Identity: identity}, nil)
+}
+
 func (c *Client) SetGuestMuted(ctx context.Context, id, identity string, muted bool) (time.Duration, error) {
-	return 0, c.call(ctx, "mute", Target{SessionID: id, Identity: identity, Muted: muted}, nil)
+	return 0, c.call(ctx, "/v1/mute", Target{SessionID: id, Identity: identity, Muted: muted}, nil)
 }
