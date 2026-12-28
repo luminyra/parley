@@ -22,6 +22,7 @@ type vp8Switch struct {
 	widePicture                 bool
 	single                      [1]*rtp.Packet
 	scratch                     rtp.Packet // current RID only, consumed synchronously
+	rewriteBuf                  []byte
 }
 
 func newVP8Switch(initial string) *vp8Switch { return &vp8Switch{current: initial, frameStep: 3000} }
@@ -229,7 +230,18 @@ func (s *vp8Switch) translate(p *rtp.Packet, cut bool, dst *rtp.Packet) *rtp.Pac
 				delta = -1
 			}
 		}
-		q.Payload = make([]byte, len(b)+delta)
+		size := len(b) + delta
+		if dst != nil && size <= receiveMTU+1 {
+			// Current packets are written one at a time. Pion copies the payload
+			// into its NACK cache before WriteRTP returns. Allow a wider PictureID.
+			if s.rewriteBuf == nil {
+				s.rewriteBuf = make([]byte, receiveMTU+1)
+			}
+			q.Payload = s.rewriteBuf[:size]
+		} else {
+			// All packets in the target keyframe must coexist until it is written.
+			q.Payload = make([]byte, size)
+		}
 		if d.id >= 0 {
 			copy(q.Payload[:d.id], b[:d.id])
 			n := 1

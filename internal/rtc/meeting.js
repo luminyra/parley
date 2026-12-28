@@ -96,7 +96,7 @@ function attempt(ticket, options, subscriptions) {
     if (!inbound && (op.pc.connectionState !== 'connected' || op.source !== 'camera')) {
       op.sample = undefined; op.good = op.bad = 0; return;
     }
-    const sample = {time:now, packets:inbound?.packetsReceived ?? 0, lost:inbound?.packetsLost ?? 0,
+    const sample = {time:now, ssrc:inbound?.ssrc, nacks:inbound?.nackCount, packets:inbound?.packetsReceived ?? 0, lost:inbound?.packetsLost ?? 0,
       frames:inbound?.framesDecoded ?? 0, freezes:inbound?.freezeCount ?? 0, duration:inbound?.totalFreezesDuration ?? 0};
     op.sample = sample;
     if (!previous || now - previous.time > 2500) { op.good = op.bad = 0; return }
@@ -107,12 +107,17 @@ function attempt(ticket, options, subscriptions) {
     // Before the first decoded frame, give arriving packets time to form a keyframe.
     const frozen = frames === 0 && ((op.source === 'camera' && (previous.frames > 0 || packets === 0)) ||
       sample.freezes > previous.freezes || sample.duration > previous.duration);
-    const impaired = frozen || (lost > 0 && lost / (packets + lost) >= 0.08);
+    const lossy = lost > 0 && lost / (packets + lost) >= 0.08;
+    const impaired = frozen || lossy;
+    // Only accelerate an established camera when the same receiver reports multiple
+    // new losses and repeated retransmission requests during this sampling window.
+    const congested = op.source === 'camera' && op.good > 0 && lossy && lost > 1 &&
+      sample.ssrc != null && sample.ssrc === previous.ssrc && sample.nacks - previous.nacks >= 2;
     op.bad = impaired ? (op.bad || 0) + 1 : 0;
     op.good = !impaired && frames > 0 ? (op.good || 0) + 1 : 0;
     const policy = adaptive.get(op.track);
     const layer = confirmed.get(op.track);
-    if (layer === 'high' && op.bad >= 2) {
+    if (layer === 'high' && (op.bad >= 2 || congested)) {
       useLowerLayer(op.track);
     } else if (layer === 'low' && policy && op.good >= policy.wait) {
       policy.probing = true; policy.layer = 'high';
@@ -120,7 +125,7 @@ function attempt(ticket, options, subscriptions) {
       if (layer === 'high' && policy?.probing && op.good >= 8) adaptive.delete(op.track);
       return;
     }
-    switchLayer(op.track);
+    switchLayer(op.track, false, layer === 'low' ? 'healthy-windows' : congested ? 'loss-with-nacks' : 'impaired-windows');
   }
 
   async function observe(op) {
@@ -332,10 +337,10 @@ function attempt(ticket, options, subscriptions) {
     cancelSubscription(id);
     if (!complete && wantsTrack(id) && tracks.has(id)) subscribe(id, tracks.get(id), requireHigh);
   }
-  function switchLayer(id, requireHigh = false) {
+  function switchLayer(id, requireHigh = false, reason) {
     const op = remote.get(id), from = confirmed.get(id), to = preferences.get(id) || adaptive.get(id)?.layer || 'high';
     if (op?.pendingLayer?.to === to) return;
-    if (op && from && from !== to) options.onDiagnostic?.({type:'layer-switch', trackId:id, source:op.source, identity:op.identity, from, to});
+    if (op && from && from !== to) options.onDiagnostic?.({type:'layer-switch', trackId:id, source:op.source, identity:op.identity, from, to, reason});
     if (!op?.established || !op.layerSwitch || op.request === 0xffffffff) { replaceSubscription(id, requireHigh); return }
     op.receivingDefaultLow = false;
     clearTimeout(op.pendingLayer?.timer);
