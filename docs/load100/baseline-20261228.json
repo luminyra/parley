@@ -1,0 +1,30 @@
+[
+  {
+    "join_max_ms": 218,
+    "join_p95_ms": 202,
+    "participants": 100,
+    "phase": "joined",
+    "ramp_seconds": 2.360766338,
+    "seat_101": "PARLEY_FULL"
+  },
+  {
+    "active_tracks": 900,
+    "expected": 900,
+    "phase": "warmup"
+  },
+  {
+    "connected": 100,
+    "disconnects": 0,
+    "min_active_tracks_per_window": 900,
+    "phase": "steady",
+    "received_payload_mbps": 262.31321760624604,
+    "reconnects": 0,
+    "seconds": 30.005232492,
+    "sfu_cpu_cores": 0.3299424526252059,
+    "sfu_cpu_pct_of_2_cores": 16.497122631260293,
+    "sfu_cpu_source": "prometheus/process_cpu_seconds_total",
+    "outgoing_initial_packets": 963153,
+    "reported_lost_packets": 70,
+    "outgoing_loss_pct": 0.0072677964975450425
+  }
+]
