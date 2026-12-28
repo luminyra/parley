@@ -2,11 +2,22 @@
 
 # Parley
 
-面向外部应用的国内会议服务，媒体由自部署 LiveKit 承载。这里是 M1 后端的可运行接口，不是完整生产版本。[目标设计](docs/design.md) 与下列已实现能力分开。
+面向外部应用的国内会议服务，兼容的视频会议路径使用自部署 LiveKit；原生双人语音使用独立的 `parley-rtc`。下面是已实现的接口，不是完整生产版本。[目标设计](docs/design.md) 与下列已实现能力分开。
 
 [项目文档](https://luminyra.dev/docs/parley/)
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/parley/cover.webp" alt="两个相向的黄铜传声筒" width="640"></p>
+
+## SDK 接入
+
+| 接入方 | SDK | 安装入口 |
+|---|---|---|
+| 可信 Go 业务后端 | [parley/sdk](sdk/README.md)：建会、发票、邀请、审批、会控、结束、用量 | 独立的 `sdk` / `api` Go 模块；服务端按需启用 gRPC |
+| Web / Electron | [@luminyra/parley-react](clients/react/README.md)：React 组件、状态和 Electron 权限辅助 | 本地 `pnpm pack` 产出 `.tgz`，消费项目使用 `npm install <tgz>` |
+| iPhone / iPad | [ParleyVoice、ParleyVoiceUI](clients/apple/README.md)：Swift / SwiftUI | 仓库根 SwiftPM 包；现在可用本地路径，远端按版本接入需要根标签 |
+| Android / JVM | [core、voice](clients/android/README.md)：KMP 核心、Android WebRTC 与 Compose | 版本化 Maven 坐标，可先发布到本地目录供独立工程使用 |
+
+这三个终端 SDK 对接的是原生**双人语音**，不是 100 人视频客户端。主持人身份由业务后端验证；终端只接收本场票或访客凭证，不能持有 `parley_sk_`。目前是源码和本地安装入口，尚未发布正式 Go / Swift 标签、npm 或 Maven 包。
 
 ## 原生双人语音（不启动 LiveKit）
 
