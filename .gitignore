@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+bin/
+/parley
+/parley-rtc
+coverage.out
+docs/load100/soak-*.jsonl

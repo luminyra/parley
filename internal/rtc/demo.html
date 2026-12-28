@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Parley 双人语音验证</title>
+<h1>Parley 双人语音</h1><p>每人用自己的入会票。不要输入应用密钥或邀请。请使用耳机。</p>
+<label>入会 token <input id="ticket" type="password" autocomplete="off"></label>
+<label>重新领票的同源路径（可选）<input id="renew" placeholder="/my-session/rtc-ticket"></label>
+<label><input type="checkbox" id="tone">使用测试音，不打开麦克风</label>
+<button id="join">加入</button> <button id="mic" disabled>关闭我的麦克风</button> <button id="leave" disabled>离开</button>
+<p role="status" id="state">未连接</p><audio controls autoplay id="audio"></audio>
+<script type="module">
+import {joinVoice,ticketRefresher} from './voice.js';
+const $=s=>document.getElementById(s);let session;
+function close(status){const s=session;session=null;if(s){s.abort.abort();s.call?.close();s.stream?.getTracks().forEach(t=>t.stop());s.ctx?.close();$('audio').srcObject=null}$('mic').disabled=true;$('join').disabled=false;$('leave').disabled=true;$('state').textContent=status}
+function micUI(s){const enabled=s.stream?.getAudioTracks()[0]?.enabled; $('mic').textContent=enabled?'关闭我的麦克风':'打开我的麦克风';$('mic').disabled=!s.allowed||!s.call}
+$('mic').onclick=()=>{const s=session;if(s?.call){s.call.setMicrophone(!s.stream.getAudioTracks()[0].enabled);micUI(s)}};
+$('leave').onclick=()=>close('已离开');window.addEventListener('pagehide',()=>close('已离开'));
+$('join').onclick=async()=>{if(session)return;const token=$('ticket').value.trim();if(!token){$('state').textContent='请先填写入会票';return} $('ticket').value='';$('join').disabled=true;$('leave').disabled=false;
+ const s=session={allowed:true,abort:new AbortController()};try{if($('tone').checked){s.ctx=new AudioContext();await s.ctx.resume();const dest=s.ctx.createMediaStreamDestination(),osc=s.ctx.createOscillator(),gain=s.ctx.createGain();gain.gain.value=.06;osc.frequency.value=440;osc.connect(gain).connect(dest);osc.start();s.stream=dest.stream}else{s.stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+ if(session!==s){s.stream.getTracks().forEach(t=>t.stop());return} s.call=await joinVoice({url:(location.protocol==='https:'?'wss://':'ws://')+location.host+'/rtc/v1',token,stream:s.stream,signal:s.abort.signal,refreshTicket:$('renew').value?ticketRefresher($('renew').value):undefined,onPermission:allowed=>{if(session===s){s.allowed=allowed;micUI(s);$('state').textContent=allowed?'允许发言':'主持人已禁麦'}},onTrack:stream=>{if(session===s){$('audio').srcObject=stream;$('audio').play().catch(()=>{})}},onState:state=>{if(session!==s)return;const labels={closed:'已离开',removed:'已被移出',ended:'会议已结束',replaced:'已在其他设备入会',waiting:'请重新等候审批',unauthorized:'身份已失效',disconnected:'连接中断，请重新取票'};if(labels[state])close(labels[state]);else $('state').textContent=state==='reconnecting'?'正在重新取票和连接':s.allowed?'已连接':'主持人已禁麦'}});if(session!==s)s.call.close();else micUI(s);
+ }catch(err){if(session===s)close('无法加入：'+err.message)}};
+</script></html>
