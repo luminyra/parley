@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  background: light-dark(#f2f3f4, #111214);
+  color: light-dark(#17181a, #f5f6f7);
+  font: 14px/1.5 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  display: grid;
+  gap: 16px;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.host-tools,
+.start {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.host-tools div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+a {
+  color: inherit;
+}
