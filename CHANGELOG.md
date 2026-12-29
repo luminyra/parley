@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+Released as `v0.2.0`.
+
+### Added
+
+- Support a shared RTC UDP port with `PARLEY_RTC_UDP_PORT` and validate startup settings.
+- Track database migrations through Cask with support for existing tables.
+
+### Changed
+
+- Centralize signaling and tighten Ward, HTTP and media response handling.
+
 ## [0.1.1, sdk 0.1.1] - 2026-12-29
 
 Released as `v0.1.1`, `sdk/v0.1.1`.
