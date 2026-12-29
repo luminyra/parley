@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.1.1, sdk 0.1.1] - 2026-12-29
+
+Released as `v0.1.1`, `sdk/v0.1.1`.
+
+### Dependencies
+
+- [`parley`](https://github.com/luminyra/parley/compare/v0.1.0...v0.1.1) updates its Go module dependencies, including `seal v0.11.0`, `ward/sdk v0.12.0`.
+- [`sdk`](https://github.com/luminyra/parley/compare/sdk/v0.1.0...sdk/v0.1.1) updates its Go module dependencies, including `conc v0.6.0`, `disc v0.6.0`, `resil v0.8.1`.
+
 ## v0.1.0 · 2026-12-29
 
 - 交付原生 RTC 节点、双人访客语音和最多 100 席的受管音视频会议，支持麦克风、摄像头和屏幕共享。
