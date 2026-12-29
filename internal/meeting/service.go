@@ -2,7 +2,7 @@
 // meeting control plane, wiring the 4-layer DDD + CQS architecture:
 //   - internal/domain/meeting      (pure domain aggregates, invariants, errors)
 //   - internal/application/meetings (writ.Command write handlers + direct Queries)
-//   - internal/adapter/persistence  (PostgreSQL pgx repository + schema.sql)
+//   - internal/adapter/persistence  (PostgreSQL pgx repository + Cask migrations)
 //   - internal/adapter/directory    (Ward user directory verifier)
 //   - internal/port/http            (backend, guest, and admin HTTP handlers)
 //   - internal/port/grpc            (BackendService gRPC server)

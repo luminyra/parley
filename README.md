@@ -43,6 +43,8 @@ go run ./cmd/parley-rtc &                # 默认公开监听为回环 7880，�
 go run ./cmd/parley serve                # 默认业务监听为回环 8080
 ```
 
+`parley migrate` 通过 Cask 执行[版本迁移](internal/adapter/persistence/migrations)。首次执行兼容已有的 Parley 表，后续执行会核对迁移历史并跳过已应用的版本。请勿与其他服务共用同一张 `cask_migrations` 表。发生版本冲突时，先核对连接的数据库和 schema，再检查迁移历史。
+
 一次性数据库集成测试运行 `./test/integration.sh`。部署到公网时使用 HTTPS/WSS，为媒体配置可达的 ICE 地址，限制管理口只对控制面开放。若已有使用旧协议的部署，先升级接入方、排空在途场次、备份数据库，再迁移和切换两个服务。旧客户端和已签发的旧协议票无法接入新节点。
 
 ## 从创建到入会

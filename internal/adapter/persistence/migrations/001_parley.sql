@@ -1,3 +1,6 @@
+-- Serialize the first upgrade with pre-Cask binaries.
+SELECT pg_advisory_xact_lock(672105843);
+
 CREATE TABLE IF NOT EXISTS parley_apps (
  id text PRIMARY KEY, key_hash bytea UNIQUE NOT NULL,
  max_open integer NOT NULL DEFAULT 20 CHECK(max_open > 0)

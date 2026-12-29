@@ -4,25 +4,27 @@ package persistence
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"errors"
+	"io/fs"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/luminyra/cask/postgres"
 	"github.com/luminyra/parley/internal/application/meetings"
 	"github.com/luminyra/parley/internal/domain/meeting"
 )
 
-//go:embed schema.sql
-var schema string
+//go:embed migrations/*.sql
+var migrations embed.FS
 
 var (
 	_ meetings.Store  = (*Store)(nil)
 	_ meetings.Reader = (*Store)(nil)
 )
 
-type txKey struct{}
+type txKey struct{ pool *pgxpool.Pool }
 
 // Store implements meetings.Store and meetings.Reader backed by PostgreSQL.
 type Store struct {
@@ -42,31 +44,32 @@ type querier interface {
 }
 
 func (s *Store) q(ctx context.Context) querier {
-	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok && tx != nil {
+	if tx, ok := ctx.Value(txKey{s.pool}).(pgx.Tx); ok && tx != nil {
 		return tx
 	}
 	return s.pool
 }
 
-// Migrate applies the idempotent Parley schema under an advisory transaction lock.
+// Migrate applies Parley migrations once per schema, outside application transactions.
 func (s *Store) Migrate(ctx context.Context) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(672105843)"); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, schema)
+	if _, ok := ctx.Value(txKey{s.pool}).(pgx.Tx); ok {
+		return errors.New("cannot migrate inside an application transaction")
+	}
+	files, err := fs.Sub(migrations, "migrations")
+	if err != nil {
 		return err
-	})
+	}
+	return postgres.MigratePool(ctx, s.pool, files)
 }
 
 // Tx runs fn in a PostgreSQL transaction carried in ctx. If ctx already carries
 // a transaction, fn joins it.
 func (s *Store) Tx(ctx context.Context, fn func(ctx context.Context) error) error {
-	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+	if _, ok := ctx.Value(txKey{s.pool}).(pgx.Tx); ok {
 		return fn(ctx)
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, txKey{}, tx))
+		return fn(context.WithValue(ctx, txKey{s.pool}, tx))
 	})
 }
 
