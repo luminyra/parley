@@ -2,10 +2,9 @@
 package rtc
 
 import (
-	"crypto/rand"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -16,12 +15,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/luminyra/parley/internal/media"
 	"github.com/luminyra/parley/internal/media/native"
+	"github.com/luminyra/seal"
+	"github.com/luminyra/trans"
+	"github.com/luminyra/trans/ws"
 	"github.com/pion/webrtc/v4"
 )
 
 const SignalPath = "/rtc/v1"
 const Protocol = media.NativeV1Protocol
 const ttl = 90 * time.Second
+const maxControlBytes = 8192
+const maxParticipants = 100
 
 var opus = webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1"}
 
@@ -45,8 +49,13 @@ type SubscriptionTrace struct {
 }
 
 type Node struct {
+	closeMux         func()
 	traceVideo       func(SubscriptionTrace, webrtc.TrackLocal) webrtc.TrackLocal
-	authorizeManaged func(media.Join) bool
+	authorizeManaged func(context.Context, media.Join) bool
+	signaling        ws.Server
+	lifetime         context.Context
+	cancel           context.CancelFunc
+	drained          chan struct{}
 	mu               sync.Mutex
 	rooms            map[string]*room
 	tickets          map[[32]byte]grant
@@ -94,8 +103,22 @@ func NewWithNetwork(publicURL, key string, network NetworkConfig) (*Node, error)
 	if e := network.configure(&settings); e != nil {
 		return nil, e
 	}
+	var closeMux func()
+	if network.UDPPort != 0 {
+		mux, err := network.listenMux()
+		if err != nil {
+			return nil, err
+		}
+		settings.SetICEUDPMux(mux)
+		closeMux = sync.OnceFunc(func() { _ = mux.Close() })
+	}
 	settings.SetICETimeouts(5*time.Second, 10*time.Second, 2*time.Second)
-	return &Node{
+	lifetime, cancel := context.WithCancel(context.Background())
+	n := &Node{
+		closeMux:    closeMux,
+		lifetime:    lifetime,
+		cancel:      cancel,
+		drained:     make(chan struct{}),
 		rooms:       make(map[string]*room),
 		tickets:     make(map[[32]byte]grant),
 		v2Rooms:     make(map[string]*managedRoom),
@@ -107,7 +130,20 @@ func NewWithNetwork(publicURL, key string, network NetworkConfig) (*Node, error)
 		controlHash: sha256.Sum256([]byte("Bearer " + key)),
 		slots:       make(chan struct{}, 128),
 		offers:      make(chan struct{}, 32),
-	}, nil
+	}
+	n.signaling = ws.Server{
+		MaxMessageBytes: 64 << 10,
+		// The roster can contain every join's identity and name, each byte
+		// escaped as \uXXXX, plus SID and three track descriptions per peer.
+		MaxWriteMessageBytes: maxParticipants * (6*maxControlBytes + 1024),
+		WriteTimeout:         writeTimeout,
+		PingInterval:         -1,
+		CheckOrigin: func(r *http.Request) bool {
+			origins := r.Header.Values("Origin")
+			return len(origins) == 0 || len(origins) == 1 && n.allowsOrigin(origins[0])
+		},
+	}
+	return n, nil
 }
 func (n *Node) issue(j media.Join) (media.Ticket, bool) {
 	if j.Policy != "" || (j.Role != "" && j.Role != "host" && j.Role != "guest") || j.Generation != 0 {
@@ -115,7 +151,7 @@ func (n *Node) issue(j media.Join) (media.Ticket, bool) {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.v2Rooms[j.SessionID] != nil {
+	if n.lifetime.Err() != nil || n.v2Rooms[j.SessionID] != nil {
 		return media.Ticket{}, false
 	}
 	r := n.rooms[j.SessionID]
@@ -129,10 +165,7 @@ func (n *Node) issue(j media.Join) (media.Ticket, bool) {
 	if old, ok := r.tickets[j.Identity]; ok {
 		delete(n.tickets, old)
 	}
-	b := make([]byte, 32)
-	rand.Read(b)
-	tok := base64.RawURLEncoding.EncodeToString(b)
-	h := sha256.Sum256([]byte(tok))
+	tok, h := seal.GenerateOpaqueToken()
 	r.tickets[j.Identity] = h
 	expires := time.Now().UTC().Add(ttl)
 	n.tickets[h] = grant{j.SessionID, j.Identity, expires, j.Microphone}
@@ -225,12 +258,12 @@ func (n *Node) Admin() http.Handler {
 				http.Error(w, "unauthorized", 401)
 				return
 			}
-			d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+			body := trans.JSONBody{MaxBytes: maxControlBytes}
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "application/json")
 			if cmd == "issue" || cmd == "managed-issue" {
 				var j media.Join
-				if d.Decode(&j) != nil || !validID(j.SessionID) || j.Identity == "" || j.Capacity < 1 || j.Capacity > 100 || (cmd == "issue" && j.Capacity > 2) {
+				if body.Decode(r.Body, &j) != nil || !validID(j.SessionID) || j.Identity == "" || j.Capacity < 1 || j.Capacity > maxParticipants || (cmd == "issue" && j.Capacity > 2) {
 					http.Error(w, "invalid join", 400)
 					return
 				}
@@ -247,7 +280,7 @@ func (n *Node) Admin() http.Handler {
 				return
 			}
 			var t native.Target
-			if d.Decode(&t) != nil || !validID(t.SessionID) || ((cmd == "mute" || cmd == "mute-microphone" || cmd == "remove") && t.Identity == "") {
+			if body.Decode(r.Body, &t) != nil || !validID(t.SessionID) || ((cmd == "mute" || cmd == "mute-microphone" || cmd == "remove") && t.Identity == "") {
 				http.Error(w, "invalid target", 400)
 				return
 			}

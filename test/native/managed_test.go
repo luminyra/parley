@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,10 +53,19 @@ func runMeetingProbe(t *testing.T, chrome, path string, ice map[string]any, prob
 	web := httptest.NewServer(mux)
 	defer web.Close()
 	key := uuid.NewString()
-	node, err := rtc.NewWithNetwork("ws"+strings.TrimPrefix(web.URL, "http")+rtc.ManagedSignalPath, key, rtc.NetworkConfig{LoopbackOnly: true})
+	network := rtc.NetworkConfig{LoopbackOnly: true}
+	if raw := os.Getenv("PARLEY_TEST_UDP_PORT"); raw != "" {
+		port, err := strconv.ParseUint(raw, 10, 16)
+		if err != nil || port == 0 {
+			t.Fatal("invalid PARLEY_TEST_UDP_PORT")
+		}
+		network.UDPPort = uint16(port)
+	}
+	node, err := rtc.NewWithNetwork("ws"+strings.TrimPrefix(web.URL, "http")+rtc.ManagedSignalPath, key, network)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer node.Shutdown(t.Context())
 	for _, configure := range setup {
 		configure(node)
 	}

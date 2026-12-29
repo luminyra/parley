@@ -85,6 +85,7 @@ PARLEY_TEST_APPLE=1 GOWORK=off go test -count=1 -v -run 'Test(AppleBrowserAudio|
 | `PARLEY_RTC_KEY` | 两服务共用的管理密钥，至少 32 字节，独立于业务应用密钥 |
 | `PARLEY_RTC_PUBLIC_URL=wss://rtc.example.com/rtc/v2`、`PARLEY_RTC_LISTEN` | 节点使用同一公开主机生成 `/rtc/v1`、`/rtc/v2` 两种票地址。公开监听默认 `127.0.0.1:7880`，在反代启用 WebSocket 转发 |
 | `PARLEY_RTC_BROWSER_ORIGINS` | 默认仅允许与公开信令同源的网页。其他受信网页逐项列出完整 HTTPS Origin，以逗号分隔，不带路径、尾斜线或通配符。本机开发允许回环 HTTP。该名单只控制浏览器来源，入会始终需要个人票 |
+| `PARLEY_RTC_UDP_PORT` | 可选单端口模式。设为 `443` 时所有房间和连接共用 UDP 443，必须移除 `PARLEY_RTC_UDP_MIN` 和 `PARLEY_RTC_UDP_MAX`。有 1:1 NAT 时将 `PARLEY_RTC_ADVERTISE_IP` 指向公网 IP，保持内外端口一致。不要在同一地址上另启 HTTP/3。Linux 低端口可能需要 `CAP_NET_BIND_SERVICE` |
 | `PARLEY_RTC_ADVERTISE_IP`、`PARLEY_RTC_UDP_MIN`、`PARLEY_RTC_UDP_MAX` | 对端口保持的 1:1 NAT 可公布可达 IP。UDP 两端口一起设置，防火墙和 NAT 放行同一范围，并留足端口；WSS 反代不转发 RTP。复杂 NAT 和企业网络仍需由宿主提供可达的 TURN 服务与短效 ICE 凭证 |
 
 ## 容量和未验收项

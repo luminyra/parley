@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/luminyra/parley/internal/media"
-	"golang.org/x/net/websocket"
 )
 
 type wireMessage struct {
@@ -114,15 +113,12 @@ func (p *managedPeer) send(m wireMessage) error {
 		return net.ErrClosed
 	default:
 	}
-	_ = p.ws.SetWriteDeadline(time.Now().Add(writeTimeout))
-	defer p.ws.SetWriteDeadline(time.Time{})
-	return websocket.JSON.Send(p.ws, m)
+	return p.ws.send(m)
 }
-func (n *Node) managedSignal(ws *websocket.Conn) {
-	ws.MaxPayloadBytes = 64 << 10
+func (n *Node) managedSignal(ws *signalConn) {
 	_ = ws.SetReadDeadline(time.Now().Add(10 * time.Second))
 	var join wireMessage
-	if websocket.JSON.Receive(ws, &join) != nil || join.Type != "join" {
+	if ws.receive(&join) != nil || join.Type != "join" {
 		return
 	}
 	p := n.admit(ws, join.Token)
@@ -135,6 +131,7 @@ func (n *Node) managedSignal(ws *websocket.Conn) {
 		n.removeLocked(p, &c)
 		n.mu.Unlock()
 		c.finish(n, "")
+		p.workers.Wait()
 	}()
 	if p.send(wireMessage{Type: "joined", VideoLayers: true, LayerSwitch: true, ReceptionReports: true, Identity: p.grant.Identity, SID: p.sid}) != nil {
 		return
@@ -152,7 +149,7 @@ func (n *Node) managedSignal(ws *websocket.Conn) {
 	if p.send(initial) != nil {
 		return
 	}
-	go func() {
+	p.workers.Go(func() {
 		for {
 			var m wireMessage
 			select {
@@ -169,14 +166,14 @@ func (n *Node) managedSignal(ws *websocket.Conn) {
 				return
 			}
 		}
-	}()
+	})
 	for {
 		_ = ws.SetReadDeadline(time.Now().Add(90 * time.Second))
 		if p.failed.Load() {
 			return
 		}
 		var m wireMessage
-		if websocket.JSON.Receive(ws, &m) != nil {
+		if ws.receive(&m) != nil {
 			return
 		}
 		switch m.Type {

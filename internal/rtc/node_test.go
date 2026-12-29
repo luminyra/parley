@@ -67,3 +67,27 @@ func TestPublicCannotIssue(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestAdminRejectsTrailingData(t *testing.T) {
+	key := uuid.NewString()
+	n, err := New("ws://localhost:7880/rtc/v1", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := n.Admin()
+	join := `{"SessionID":"` + uuid.NewString() + `","Identity":"user","Capacity":2}`
+	for _, path := range []string{"/v1/issue", "/v1/close", "/v2/issue"} {
+		for _, tail := range []string{" {}", "!", strings.Repeat(" ", 8192)} {
+			r := httptest.NewRequestWithContext(t.Context(), "POST", path, strings.NewReader(join+tail))
+			r.Header.Set("Authorization", "Bearer "+key)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != 400 {
+				t.Errorf("%s: got %d, want 400", path, w.Code)
+			}
+		}
+	}
+	if len(n.tickets) != 0 {
+		t.Fatal("issued a ticket for a rejected request")
+	}
+}

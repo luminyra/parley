@@ -1,19 +1,17 @@
 package rtc
 
 import (
-	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/luminyra/seal"
 	"github.com/pion/rtp"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
-	"golang.org/x/net/websocket"
 )
 
 //go:embed demo.html
@@ -30,7 +28,7 @@ var voice []byte
 
 type peer struct {
 	id, sid        string
-	ws             *websocket.Conn
+	ws             *signalConn
 	pc             *webrtc.PeerConnection
 	out            *webrtc.TrackLocalStaticRTP
 	joined         time.Time
@@ -50,10 +48,7 @@ func (p *peer) stop(reason string) {
 		if reason != "" {
 			_ = p.send(message{Type: "leave", Reason: reason})
 		}
-		// Close writes a frame too, and may wait behind a pong the client is not
-		// reading. Under write, no send can clear this deadline.
-		_ = p.ws.SetWriteDeadline(time.Now().Add(writeTimeout))
-		_ = p.ws.Close()
+		p.ws.close()
 		p.write.Unlock()
 		_ = p.pc.Close()
 	})
@@ -61,10 +56,7 @@ func (p *peer) stop(reason string) {
 
 // send is only called under write; a slow browser cannot stall controls forever.
 func (p *peer) send(m message) error {
-	_ = p.ws.SetWriteDeadline(time.Now().Add(writeTimeout))
-	// Left in place, it would fail the next pong and drop a healthy call.
-	defer p.ws.SetWriteDeadline(time.Time{})
-	return websocket.JSON.Send(p.ws, m)
+	return p.ws.send(m)
 }
 
 // Sample policy under the write lock: a concurrent mute is either included in
@@ -146,40 +138,21 @@ func (n *Node) Public() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(demo)
 	})
-	ws := websocket.Server{Handshake: func(_ *websocket.Config, r *http.Request) error {
-		if o := r.Header.Get("Origin"); o != "" && !n.allowsOrigin(o) {
-			return errors.New("wrong origin")
-		}
-		return nil
-	}, Handler: n.signal}
-	serve := func(path string, ws websocket.Server) {
-		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-			select {
-			case n.slots <- struct{}{}:
-				defer func() { <-n.slots }()
-				ws.ServeHTTP(w, r)
-			default:
-				http.Error(w, "busy", 503)
-			}
-		})
-	}
-	serve(SignalPath, ws)
-	ws.Handler = n.managedSignal
-	serve(ManagedSignalPath, ws)
+	mux.HandleFunc("GET "+SignalPath, n.upgrade(n.signal))
+	mux.HandleFunc("GET "+ManagedSignalPath, n.upgrade(n.managedSignal))
 	return mux
 }
 func onlyAudio(raw string) bool {
 	var s sdp.SessionDescription
 	return s.Unmarshal([]byte(raw)) == nil && len(s.MediaDescriptions) == 1 && s.MediaDescriptions[0].MediaName.Media == "audio"
 }
-func (n *Node) signal(ws *websocket.Conn) {
-	ws.MaxPayloadBytes = 64 << 10
-	_ = ws.SetDeadline(time.Now().Add(12 * time.Second))
+func (n *Node) signal(ws *signalConn) {
+	_ = ws.SetReadDeadline(time.Now().Add(12 * time.Second))
 	var offer message
-	if websocket.JSON.Receive(ws, &offer) != nil || offer.Type != "offer" || len(offer.Token) != 43 {
+	if ws.receive(&offer) != nil || offer.Type != "offer" || len(offer.Token) != 43 {
 		return
 	}
-	key := sha256.Sum256([]byte(offer.Token))
+	key := seal.HashOpaqueToken(offer.Token)
 	n.mu.Lock()
 	g, ok := n.tickets[key]
 	if !ok || !time.Now().Before(g.expires) {
@@ -293,6 +266,8 @@ func (n *Node) signal(ws *websocket.Conn) {
 	}
 	select {
 	case <-done:
+	case <-n.lifetime.Done():
+		return
 	case <-time.After(8 * time.Second):
 		return
 	}
@@ -310,5 +285,5 @@ func (n *Node) signal(ws *websocket.Conn) {
 	})
 	defer timer.Stop()
 	var end json.RawMessage
-	_ = websocket.JSON.Receive(ws, &end) // next frame or a closed signalling socket leaves the call
+	_ = ws.receive(&end) // next frame or a closed signalling socket leaves the call
 }

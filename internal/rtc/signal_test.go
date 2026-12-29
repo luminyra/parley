@@ -2,6 +2,7 @@ package rtc
 
 import (
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/luminyra/parley/internal/media"
 	"github.com/luminyra/parley/internal/media/native"
+	"github.com/luminyra/trans/ws"
 	"github.com/pion/webrtc/v4"
 	"golang.org/x/net/websocket"
 )
@@ -112,16 +114,30 @@ func TestCallOutlivesWriteTimeout(t *testing.T) {
 	if s := n.command("snapshot", native.Target{SessionID: room}); len(s.Connections) != 1 || pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
 		t.Fatal("media did not survive", s, pc.ConnectionState())
 	}
+	n.mu.Lock()
+	serverPC := n.rooms[room].peers["user"].pc
+	n.mu.Unlock()
+	shutdownNode(t, n)
+	if serverPC.ConnectionState() != webrtc.PeerConnectionStateClosed {
+		t.Fatal("call resources still live after shutdown")
+	}
 }
 
 // A client that stops reading must neither stall a control nor its own removal.
 func TestWritesStayBounded(t *testing.T) {
-	conns := make(chan *websocket.Conn)
-	hold := make(chan struct{})
-	srv := httptest.NewServer(websocket.Handler(func(ws *websocket.Conn) { conns <- ws; <-hold }))
+	conns := make(chan *signalConn, 1)
+	node, err := New("ws://localhost:7880"+SignalPath, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := node.signaling.Upgrade(w, r)
+		if err == nil {
+			conns <- &signalConn{conn, t.Context()}
+		}
+	}))
 	t.Cleanup(srv.Close)
-	t.Cleanup(func() { close(hold) }) // runs before srv.Close
-	big := strings.Repeat("x", 32<<20)
+	big := strings.Repeat("x", 4<<20)
 	stuck := func() *peer {
 		t.Helper()
 		dial(t, srv, "/")
@@ -151,10 +167,10 @@ func TestWritesStayBounded(t *testing.T) {
 	})
 	bounded("stop after a failed send", func() { p.stop("") })
 
-	// A reply the library writes on its own, such as a pong, carries no deadline.
+	// Closing must also be bounded while another frame holds the write lock.
 	p = stuck()
 	blocked := make(chan struct{})
-	go func() { _ = websocket.Message.Send(p.ws, big); close(blocked) }()
+	go func() { _ = p.ws.WriteMessage(ws.Text, []byte(big)); close(blocked) }()
 	select {
 	case <-blocked:
 		t.Fatal("write did not block")

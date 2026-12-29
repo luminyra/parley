@@ -2,6 +2,7 @@ package rtc
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -24,7 +25,7 @@ func (n *Node) SetManagedAdmission(endpoint, key string) error {
 		return errors.New("invalid managed admission URL or key")
 	}
 	client := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	n.authorizeManaged = func(j media.Join) bool {
+	n.authorizeManaged = func(ctx context.Context, j media.Join) bool {
 		b, err := json.Marshal(struct {
 			SessionID, Identity string
 			Generation          int64
@@ -32,7 +33,7 @@ func (n *Node) SetManagedAdmission(endpoint, key string) error {
 		if err != nil {
 			return false
 		}
-		req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(b))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(b))
 		if err != nil {
 			return false
 		}

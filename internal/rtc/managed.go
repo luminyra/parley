@@ -1,18 +1,15 @@
 package rtc
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/luminyra/parley/internal/media"
+	"github.com/luminyra/seal"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
-	"golang.org/x/net/websocket"
 )
 
 const ManagedSignalPath = "/rtc/v2"
@@ -37,7 +34,7 @@ type managedPeer struct {
 	sid      string
 	joined   time.Time
 	room     *managedRoom
-	ws       *websocket.Conn
+	ws       *signalConn
 	pipes    map[string]*mediaPipe
 	retiring map[*mediaPipe]struct{} // removed from routing, still draining I/O
 	offers   int                     // guarded by Node.mu
@@ -46,6 +43,7 @@ type managedPeer struct {
 	done     chan struct{}
 	write    sync.Mutex
 	failed   atomic.Bool
+	workers  sync.WaitGroup
 }
 type receivedEncoding struct {
 	ssrc       webrtc.SSRC
@@ -95,14 +93,14 @@ func (pub *mediaPipe) changeListener(sub *mediaPipe, add bool) {
 }
 
 func (n *Node) issueManaged(j media.Join) (media.Ticket, bool) {
-	if !validID(j.SessionID) || j.Identity == "" || j.Capacity < 1 || j.Capacity > 100 ||
+	if !validID(j.SessionID) || j.Identity == "" || j.Capacity < 1 || j.Capacity > maxParticipants ||
 		(j.Role != "member" && j.Role != "host") || j.Generation <= 0 ||
 		(j.Policy != media.PolicyAudio && j.Policy != media.PolicyVideo) || j.ScreenShare != (j.Policy == media.PolicyVideo) {
 		return media.Ticket{}, false
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.rooms[j.SessionID] != nil {
+	if n.lifetime.Err() != nil || n.rooms[j.SessionID] != nil {
 		return media.Ticket{}, false
 	}
 	r := n.v2Rooms[j.SessionID]
@@ -122,10 +120,7 @@ func (n *Node) issueManaged(j media.Join) (media.Ticket, bool) {
 		}
 		n.cancelTicketLocked(r, j.Identity)
 	}
-	token := make([]byte, 32)
-	rand.Read(token)
-	raw := base64.RawURLEncoding.EncodeToString(token)
-	h := sha256.Sum256([]byte(raw))
+	raw, h := seal.GenerateOpaqueToken()
 	g := managedGrant{join: j, expires: time.Now().UTC().Add(managedTTL)}
 	r.tickets[j.Identity] = h
 	g.timer = time.AfterFunc(managedTTL, func() {
@@ -203,14 +198,16 @@ func (n *Node) dropLocked(t *mediaPipe, c *retirement) {
 	}
 }
 func (n *Node) removeLocked(p *managedPeer, c *retirement) {
+	// A concurrent command may already have removed this peer. The
+	// signaling handler must still wait for its in-flight retirements.
+	for t := range p.retiring {
+		c.wait = append(c.wait, t.drained)
+	}
 	if p.room.peers[p.grant.Identity] != p {
 		return
 	}
 	delete(p.room.peers, p.grant.Identity)
 	close(p.done)
-	for t := range p.retiring {
-		c.wait = append(c.wait, t.drained)
-	}
 	c.sockets = append(c.sockets, p)
 	for _, t := range p.pipes {
 		n.dropLocked(t, c)
@@ -257,11 +254,10 @@ func (c retirement) finish(n *Node, reason string) {
 			defer wg.Done()
 			p.write.Lock()
 			defer p.write.Unlock()
-			_ = p.ws.SetWriteDeadline(time.Now().Add(writeTimeout))
 			if reason != "" {
-				_ = websocket.JSON.Send(p.ws, wireMessage{Type: "leave", Reason: reason})
+				_ = p.ws.send(wireMessage{Type: "leave", Reason: reason})
 			}
-			_ = p.ws.Close()
+			p.ws.close()
 		}()
 	}
 	wg.Wait()
@@ -351,11 +347,11 @@ func (n *Node) managedCommandLocked(r *managedRoom, cmd, id string) media.Snapsh
 	return out
 }
 
-func (n *Node) admit(ws *websocket.Conn, token string) *managedPeer {
+func (n *Node) admit(ws *signalConn, token string) *managedPeer {
 	if len(token) != 43 {
 		return nil
 	}
-	h := sha256.Sum256([]byte(token))
+	h := seal.HashOpaqueToken(token)
 	n.mu.Lock()
 	g, ok := n.v2Tickets[h]
 	r := n.v2Rooms[g.join.SessionID]
@@ -365,7 +361,7 @@ func (n *Node) admit(ws *websocket.Conn, token string) *managedPeer {
 	}
 	if n.authorizeManaged != nil {
 		n.mu.Unlock()
-		allowed := n.authorizeManaged(g.join)
+		allowed := n.authorizeManaged(n.lifetime, g.join)
 		n.mu.Lock()
 		// Removal, replacement or expiration during authorization wins.
 		if n.v2Rooms[g.join.SessionID] != r || r.tickets[g.join.Identity] != h {

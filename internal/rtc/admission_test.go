@@ -1,6 +1,7 @@
 package rtc
 
 import (
+	"context"
 	"sync"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestManagedAdmissionDuringTicketReplacement(t *testing.T) {
 	}
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	n.authorizeManaged = func(media.Join) bool {
+	n.authorizeManaged = func(context.Context, media.Join) bool {
 		once.Do(func() { close(entered); <-release })
 		return true
 	}

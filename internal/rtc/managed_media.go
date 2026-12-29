@@ -224,7 +224,7 @@ func (n *Node) offer(p *managedPeer, m wireMessage) {
 	p.offers++
 	n.pipes++
 	n.mu.Unlock()
-	go func() {
+	p.workers.Go(func() {
 		defer func() {
 			n.mu.Lock()
 			p.offers--
@@ -236,7 +236,7 @@ func (n *Node) offer(p *managedPeer, m wireMessage) {
 		if !ok {
 			n.fail(t, "negotiation_failed")
 		}
-	}()
+	})
 }
 func (n *Node) fail(t *mediaPipe, reason string) {
 	n.mu.Lock()
