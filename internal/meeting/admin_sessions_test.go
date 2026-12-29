@@ -4,25 +4,17 @@ import (
 	"os"
 	"testing"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/luminyra/cask/casktest"
 	domain "github.com/luminyra/parley/internal/domain/meeting"
 )
 
 // Run against the disposable PostgreSQL instance started by test/integration.sh.
 func BenchmarkAdminUserSessions(b *testing.B) {
-	dsn := os.Getenv("PARLEY_TEST_DATABASE")
-	if dsn == "" {
+	if os.Getenv("PARLEY_TEST_DATABASE") == "" {
 		b.Skip("requires PARLEY_TEST_DATABASE")
 	}
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		b.Fatal(err)
-	}
-	schemaName := pgx.Identifier{"history_" + uuid.NewString()}.Sanitize()
-	cfg.ConnConfig.RuntimeParams["search_path"] = schemaName
-	db, err := pgxpool.NewWithConfig(b.Context(), cfg)
+	db, err := pgxpool.New(b.Context(), casktest.URL(b, "PARLEY_TEST_DATABASE"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -33,8 +25,6 @@ func BenchmarkAdminUserSessions(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	exec("CREATE SCHEMA " + schemaName)
-	defer exec("DROP SCHEMA " + schemaName + " CASCADE")
 	s := Service{DB: db}
 	if err := s.Migrate(b.Context()); err != nil {
 		b.Fatal(err)

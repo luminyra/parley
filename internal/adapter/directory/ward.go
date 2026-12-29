@@ -4,8 +4,6 @@ package directory
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +11,7 @@ import (
 
 	"github.com/luminyra/parley/internal/application/meetings"
 	"github.com/luminyra/parley/internal/domain/meeting"
+	"github.com/luminyra/trans"
 )
 
 var _ meetings.Directory = (*WardClient)(nil)
@@ -70,7 +69,8 @@ func (w *WardClient) VerifyAppUser(ctx context.Context, appID, wardUserID, authH
 	var result struct {
 		UserID string `json:"userId"`
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&result) != nil || !strings.EqualFold(result.UserID, wardUserID) {
+	body := trans.JSONBody{MaxBytes: 64 << 10}
+	if body.Decode(res.Body, &result) != nil || result.UserID == "" || !strings.EqualFold(result.UserID, wardUserID) {
 		return meeting.ErrDirectoryUnavailable
 	}
 	return nil

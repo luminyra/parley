@@ -13,6 +13,14 @@ import (
 	"time"
 
 	"github.com/luminyra/parley/internal/media"
+	"github.com/luminyra/trans"
+)
+
+const (
+	maxTicketBytes = 16 << 10
+	// A snapshot can include 100 peers and up to 4096 media pipes.
+	// Each subscription may repeat a JSON-escaped 128-byte publisher ID.
+	maxSnapshotBytes = 4 << 20
 )
 
 type Client struct {
@@ -46,12 +54,16 @@ func (c *Client) call(ctx context.Context, path string, in, out any) error {
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("RTC %s: HTTP %d", path, resp.StatusCode)
 	}
-	if out != nil {
-		return json.NewDecoder(resp.Body).Decode(out)
+	if out == nil {
+		return nil
 	}
-	return nil
+	body := trans.JSONBody{MaxBytes: maxTicketBytes}
+	if path == "/v1/snapshot" {
+		body.MaxBytes = maxSnapshotBytes
+	}
+	return body.Decode(resp.Body, out)
 }
-func (c *Client) Issue(ctx context.Context, j media.Join) (out media.Ticket, e error) {
+func (c *Client) Issue(ctx context.Context, j media.Join) (media.Ticket, error) {
 	path, protocol, signal := "/v1/issue", media.NativeV1Protocol, "/rtc/v1"
 	if j.Policy != "" {
 		// A dedicated endpoint prevents older v1 nodes from interpreting a
@@ -63,15 +75,19 @@ func (c *Client) Issue(ctx context.Context, j media.Join) (out media.Ticket, e e
 	} else if (j.Role != "host" && j.Role != "guest") || j.Generation != 0 {
 		return media.Ticket{}, media.ErrUnavailable
 	}
+	var out *media.Ticket
 	if err := c.call(ctx, path, j, &out); err != nil {
 		return media.Ticket{}, errors.Join(media.ErrUnavailable, err)
+	}
+	if out == nil {
+		return media.Ticket{}, media.ErrUnavailable
 	}
 	u, err := url.Parse(out.URL)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "ws" && u.Scheme != "wss") || u.EscapedPath() != signal ||
 		out.Protocol != protocol || out.Role != j.Role || out.Token == "" || !out.ExpiresAt.After(time.Now()) {
 		return media.Ticket{}, media.ErrUnavailable
 	}
-	return
+	return *out, nil
 }
 
 type Target struct {
@@ -79,9 +95,15 @@ type Target struct {
 	Muted               bool
 }
 
-func (c *Client) Snapshot(ctx context.Context, id string) (out media.Snapshot, e error) {
-	e = c.call(ctx, "/v1/snapshot", Target{SessionID: id}, &out)
-	return
+func (c *Client) Snapshot(ctx context.Context, id string) (media.Snapshot, error) {
+	var out *media.Snapshot
+	if err := c.call(ctx, "/v1/snapshot", Target{SessionID: id}, &out); err != nil {
+		return media.Snapshot{}, err
+	}
+	if out == nil {
+		return media.Snapshot{}, media.ErrUnavailable
+	}
+	return *out, nil
 }
 func (c *Client) Close(ctx context.Context, id string) error {
 	return c.call(ctx, "/v1/close", Target{SessionID: id}, nil)

@@ -32,8 +32,8 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 			if err != nil {
 				return nil, meeting.ErrUnauthenticated
 			}
-			id, ok := ward.FromContext(ctx)
-			if !ok || id.AppID != audience || id.UserID == "" || id.IsMachine() || !id.HasRole("parley_admin") {
+			id, ok := ward.UserFromContext(ctx)
+			if !ok || id.AppID != audience || !id.HasRole("parley_admin") {
 				return nil, meeting.ErrForbidden
 			}
 			return f(r.WithContext(ctx))

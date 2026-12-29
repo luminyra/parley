@@ -6,12 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/luminyra/parley/internal/domain/meeting"
+	"github.com/luminyra/trans"
 )
 
 type endpoint func(*http.Request) (any, error)
@@ -66,12 +66,8 @@ func serve(f endpoint) http.HandlerFunc {
 }
 
 func decodeBody(r *http.Request, v any) error {
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	if err := d.Decode(v); err != nil {
-		return meeting.ErrInvalidArgument
-	}
-	if d.Decode(new(any)) != io.EOF {
+	body := trans.JSONBody{DisallowUnknownFields: true}
+	if body.Decode(r.Body, v) != nil {
 		return meeting.ErrInvalidArgument
 	}
 	return nil

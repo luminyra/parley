@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,13 +14,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/parley/internal/media"
 	"github.com/luminyra/parley/internal/media/native"
 	"github.com/luminyra/parley/internal/meeting"
 	"github.com/luminyra/parley/internal/rtc"
 	"github.com/pion/webrtc/v4"
 	"golang.org/x/net/websocket"
-	"io"
 )
 
 type fixture struct {
@@ -30,19 +31,26 @@ type fixture struct {
 	app, key, other, sid, base string
 }
 
-func setup(t *testing.T) *fixture {
+func testDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("PARLEY_TEST_DATABASE")
-	if dsn == "" {
+	const env = "PARLEY_TEST_DATABASE"
+	if os.Getenv(env) == "" {
 		t.Skip("run test/integration.sh")
 	}
-	db, e := pgxpool.New(t.Context(), dsn)
+	db, e := pgxpool.New(t.Context(), casktest.URL(t, env))
 	if e != nil {
 		t.Fatal(e)
 	}
 	t.Cleanup(db.Close)
+	return db
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	db := testDatabase(t)
 	client, ws := localNode(t)
 	f := &fixture{t: t, ws: ws, s: meeting.Service{DB: db, Media: client}, app: "app-" + uuid.NewString()}
+	var e error
 	if e = f.s.Migrate(t.Context()); e != nil {
 		t.Fatal(e)
 	}

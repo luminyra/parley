@@ -4,13 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/luminyra/parley/internal/media"
 	"github.com/luminyra/parley/internal/meeting"
 )
@@ -28,22 +26,14 @@ func TestRejectWrongCredentialTypes(t *testing.T) {
 	}
 }
 func TestGuestFlow(t *testing.T) {
-	dsn := os.Getenv("PARLEY_TEST_DATABASE")
-	if dsn == "" {
-		t.Skip("run test/integration.sh for disposable PostgreSQL")
-	}
 	ctx := t.Context()
-	db, e := pgxpool.New(ctx, dsn)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer db.Close()
+	db := testDatabase(t)
 	client, ws := localNode(t)
 	s := meeting.Service{DB: db, Media: client}
-	if e = s.Migrate(ctx); e != nil {
+	if e := s.Migrate(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Migrate(ctx); e != nil {
+	if e := s.Migrate(ctx); e != nil {
 		t.Fatal(e)
 	}
 	tenant := "app-" + uuid.NewString()
