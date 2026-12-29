@@ -14,6 +14,7 @@ type controlConfig struct {
 	Listen       string `env:"LISTEN" default:"127.0.0.1:8080"`
 	Control      settings.Control
 	RTCAdminURL  string `env:"RTC_ADMIN_URL" required:"true"`
+	RTCNodes string `env:"RTC_NODES" secret:"true"`
 	WardIssuer   string `env:"WARD_ISSUER"`
 	AdminApp     string `env:"ADMIN_APP"`
 	AdminTenants string `env:"ADMIN_TENANTS"`

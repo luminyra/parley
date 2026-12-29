@@ -78,10 +78,13 @@ PARLEY_TEST_APPLE=1 GOWORK=off go test -count=1 -v -run 'Test(AppleBrowserAudio|
 
 沿用[独立原生服务启动说明](native-audio.md#用麦克风手试)准备专用数据库和应用密钥。对已有部署应先排空在途场次并升级客户端。当前节点将票、连接和路由保存在内存中。控制面管理请求和终端信令须落到同一 RTC 节点；节点重启后需要重新领票、入会和发布。
 
+Parley 默认使用 `PARLEY_RTC_ADMIN_URL` 指定的单个 RTC 管理地址。需要多个 RTC 节点时可设置 `PARLEY_RTC_NODES`，格式为逗号分隔的 `alias=http(s)://host`，例如 `east=http://10.0.0.11:7881,west=http://10.0.0.12:7881`。新建会话会从未排空的节点中选择一个，并把节点别名写入会话记录。已存在的会话始终使用原节点，不会在请求失败时静默切回其他节点。把条目写成 `-east=...` 可以排空该节点，已有会话仍可继续访问，新的会话不会分配到它。节点移除或地址解析失败会返回不可用，当前版本不支持实时迁移。
+
 | 设置 | 用途 |
 | --- | --- |
 | `PARLEY_DATABASE_URL` | 控制面使用的 PostgreSQL 连接地址 |
 | `PARLEY_RTC_ADMIN_URL=http://127.0.0.1:7881`、`PARLEY_RTC_ADMIN_LISTEN` | 分别由控制面和 RTC 节点使用。管理口只开放给可信服务，跨主机应使用私网和 TLS |
+| `PARLEY_RTC_NODES` | 可选的 RTC 节点列表，使用 `alias=http(s)://host`，以逗号分隔。前缀 `-` 表示排空该节点。别名只用于会话路由和 Deck 展示，不向客户端暴露管理地址 |
 | `PARLEY_RTC_KEY` | 两服务共用的管理密钥，至少 32 字节，独立于业务应用密钥 |
 | `PARLEY_RTC_PUBLIC_URL=wss://rtc.example.com/rtc/v2`、`PARLEY_RTC_LISTEN` | 节点使用同一公开主机生成 `/rtc/v1`、`/rtc/v2` 两种票地址。公开监听默认 `127.0.0.1:7880`，在反代启用 WebSocket 转发 |
 | `PARLEY_RTC_BROWSER_ORIGINS` | 默认仅允许与公开信令同源的网页。其他受信网页逐项列出完整 HTTPS Origin，以逗号分隔，不带路径、尾斜线或通配符。本机开发允许回环 HTTP。该名单只控制浏览器来源，入会始终需要个人票 |

@@ -26,21 +26,30 @@ const (
 type Client struct {
 	base, key string
 	http      *http.Client
+	resolve func(context.Context, string) (string, error)
 }
 
 func New(base, key string) (*Client, error) {
 	u, e := url.Parse(base)
-	if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") || len(key) < 32 {
+	if e != nil || u.Hostname() == "" || u.ForceQuery || strings.Contains(base, "#") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") || len(key) < 32 {
 		return nil, errors.New("private RTC URL and >=32 byte control key required")
 	}
-	return &Client{strings.TrimRight(base, "/"), key, &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{base: strings.TrimRight(base, "/"), key: key, http: &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
-func (c *Client) call(ctx context.Context, path string, in, out any) error {
+func (c *Client) call(ctx context.Context, id, path string, in, out any) error {
+	base := c.base
+	if c.resolve != nil {
+		var err error
+		base, err = c.resolve(ctx, id)
+		if err != nil {
+			return err
+		}
+	}
 	b, e := json.Marshal(in)
 	if e != nil {
 		return e
 	}
-	req, e := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(b))
 	if e != nil {
 		return e
 	}
@@ -76,7 +85,7 @@ func (c *Client) Issue(ctx context.Context, j media.Join) (media.Ticket, error) 
 		return media.Ticket{}, media.ErrUnavailable
 	}
 	var out *media.Ticket
-	if err := c.call(ctx, path, j, &out); err != nil {
+	if err := c.call(ctx, j.SessionID, path, j, &out); err != nil {
 		return media.Ticket{}, errors.Join(media.ErrUnavailable, err)
 	}
 	if out == nil {
@@ -97,7 +106,7 @@ type Target struct {
 
 func (c *Client) Snapshot(ctx context.Context, id string) (media.Snapshot, error) {
 	var out *media.Snapshot
-	if err := c.call(ctx, "/v1/snapshot", Target{SessionID: id}, &out); err != nil {
+	if err := c.call(ctx, id, "/v1/snapshot", Target{SessionID: id}, &out); err != nil {
 		return media.Snapshot{}, err
 	}
 	if out == nil {
@@ -106,10 +115,10 @@ func (c *Client) Snapshot(ctx context.Context, id string) (media.Snapshot, error
 	return *out, nil
 }
 func (c *Client) Close(ctx context.Context, id string) error {
-	return c.call(ctx, "/v1/close", Target{SessionID: id}, nil)
+	return c.call(ctx, id, "/v1/close", Target{SessionID: id}, nil)
 }
 func (c *Client) Remove(ctx context.Context, id, identity string) (time.Duration, error) {
-	return 0, c.call(ctx, "/v1/remove", Target{SessionID: id, Identity: identity}, nil)
+	return 0, c.call(ctx, id, "/v1/remove", Target{SessionID: id, Identity: identity}, nil)
 }
 
 func (c *Client) RemoveMember(ctx context.Context, id, identity string) (time.Duration, error) {
@@ -118,9 +127,9 @@ func (c *Client) RemoveMember(ctx context.Context, id, identity string) (time.Du
 }
 
 func (c *Client) MuteMicrophone(ctx context.Context, id, identity string) error {
-	return c.call(ctx, "/v1/mute-microphone", Target{SessionID: id, Identity: identity}, nil)
+	return c.call(ctx, id, "/v1/mute-microphone", Target{SessionID: id, Identity: identity}, nil)
 }
 
 func (c *Client) SetGuestMuted(ctx context.Context, id, identity string, muted bool) (time.Duration, error) {
-	return 0, c.call(ctx, "/v1/mute", Target{SessionID: id, Identity: identity, Muted: muted}, nil)
+	return 0, c.call(ctx, id, "/v1/mute", Target{SessionID: id, Identity: identity, Muted: muted}, nil)
 }

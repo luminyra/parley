@@ -7,6 +7,7 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
+	"math/rand/v2"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -29,6 +30,7 @@ type txKey struct{ pool *pgxpool.Pool }
 // Store implements meetings.Store and meetings.Reader backed by PostgreSQL.
 type Store struct {
 	pool *pgxpool.Pool
+	RTCNodes []string
 }
 
 // New wraps pool in a persistence Store. A nil pool is allowed until a DB
@@ -161,11 +163,21 @@ func (s *Store) CountOpenSessions(ctx context.Context, appID string) (int, error
 	return n, err
 }
 
+func (s *Store) RTCNode(ctx context.Context, sessionID string) (string, error) {
+	var node string
+	err := s.q(ctx).QueryRow(ctx, "SELECT rtc_node FROM parley_sessions WHERE id=$1", sessionID).Scan(&node)
+	return node, mapErr(err)
+}
+
 func (s *Store) InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec) (meeting.Session, error) {
+	node := "default"
+	if len(s.RTCNodes) != 0 {
+		node = s.RTCNodes[rand.IntN(len(s.RTCNodes))]
+	}
 	return scanSession(s.q(ctx).QueryRow(
 		ctx,
-		`INSERT INTO parley_sessions(id,meeting_id,app_id,request_id,title,owner_id,capacity,media_kind) VALUES(gen_random_uuid(),gen_random_uuid(),$1,$2,$3,$4,$5,$6) RETURNING `+sessionColumns,
-		appID, spec.RequestID, spec.Title, spec.OwnerID, spec.Capacity, string(spec.MediaKind),
+		`INSERT INTO parley_sessions(id,meeting_id,app_id,request_id,title,owner_id,capacity,media_kind,rtc_node) VALUES(gen_random_uuid(),gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7) RETURNING `+sessionColumns,
+		appID, spec.RequestID, spec.Title, spec.OwnerID, spec.Capacity, string(spec.MediaKind), node,
 	))
 }
 

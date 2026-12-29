@@ -40,11 +40,19 @@ type (
 type Service struct {
 	DB          *pgxpool.Pool
 	Media       Media
+	RTCNodes []string // candidates for new sessions only
 	MaxCapacity int // zero uses the default 100-seat limit
 }
 
 func (s Service) store() *persistence.Store {
-	return persistence.New(s.DB)
+	store := persistence.New(s.DB)
+	store.RTCNodes = s.RTCNodes
+	return store
+}
+
+// RTCNode resolves the persisted assignment, including within a command transaction.
+func (s Service) RTCNode(ctx context.Context, sessionID string) (string, error) {
+	return s.store().RTCNode(ctx, sessionID)
 }
 
 func (s Service) commands(dir meetings.Directory) *meetings.Commands {

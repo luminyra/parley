@@ -86,13 +86,13 @@ func (s *Store) AdminSessions(ctx context.Context, filter meeting.AdminSessionFi
 		args = append(args, filter.WardUserID)
 	}
 	rows, err := s.q(ctx).Query(ctx, `WITH rooms AS (
-  SELECT id, title, created_at, expires_at, ended_at, capacity,
+  SELECT id, title, created_at, expires_at, ended_at, capacity, rtc_node,
          coalesce(nullif(media_kind, ''), 'guest') AS kind,
          CASE WHEN ended_at IS NOT NULL THEN 'ended'
               WHEN expires_at <= now() THEN 'expired' ELSE 'open' END AS status
   FROM parley_sessions s WHERE s.app_id = $1`+userFilter+`
 )
-SELECT id::text, title, created_at, expires_at, ended_at, capacity, kind, status
+SELECT id::text, title, created_at, expires_at, ended_at, capacity, kind, status, rtc_node
 FROM rooms r
 WHERE ($2 = '' OR kind = $2) AND ($3 = '' OR status = $3)
   AND ($4 = '' OR strpos(lower(title), lower($4)) > 0 OR strpos(id::text, lower($4)) > 0)

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+Released as `v0.3.0`.
+
+### Added
+
+- Pin rooms to a persisted RTC node, route media requests by alias and drain nodes without moving existing sessions.
+
 ## [0.2.0] - 2026-12-30
 
 Released as `v0.2.0`.

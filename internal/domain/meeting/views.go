@@ -53,6 +53,7 @@ type RoomRecord struct {
 	Capacity int        `json:"capacity"`
 	Kind     string     `json:"kind"`
 	Status   string     `json:"status"`
+	RTCNode string `json:"rtcNode"`
 }
 
 // AdminSessionFilter selects sessions for operator history queries.
