@@ -74,7 +74,7 @@ call.leave()
      ```
    - 本地源码：添加本目录这个本地包。
 
-   按地址引用要等仓库有了版本标签，见[发布](#发布)。
+   首次发布的根标签为 `v0.1.0`。验证 SwiftPM 接入的步骤见[发布](#发布)。
 2. Info.plist 加 `NSMicrophoneUsageDescription`；要在锁屏或切到后台后继续通话，再给 `UIBackgroundModes` 加 `audio`。
 3. 打开会议页：
 
