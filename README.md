@@ -16,10 +16,10 @@ Parley 是面向业务应用的音视频与会议中台，提供语音通话、�
 |---|---|---|
 | 可信 Go 业务后端 | [parley/sdk](sdk/README.md)：建会、发票、邀请、审批、会控、结束、用量 | 独立的 `sdk` / `api` Go 模块；服务端按需启用 gRPC |
 | Web / Electron | [@luminyra/parley-react](clients/react/README.md)：React 组件、状态和 Electron 权限辅助 | 本地 `pnpm pack` 产出 `.tgz`，消费项目使用 `npm install <tgz>` |
-| iPhone / iPad | [ParleyVoice、ParleyVoiceUI](clients/apple/README.md)：Swift / SwiftUI | 仓库根 SwiftPM 包；现在可用本地路径，远端按版本接入需要根标签 |
+| iPhone / iPad | [ParleyVoice、ParleyVoiceUI](clients/apple/README.md)：Swift / SwiftUI | 仓库根 SwiftPM 包；远端依赖使用根标签 `0.1.0`（`v0.1.0`） |
 | Android / JVM | [core、voice](clients/android/README.md)：KMP 核心、Android WebRTC 与 Compose | 版本化 Maven 坐标，可先发布到本地目录供独立工程使用 |
 
-三个终端 SDK 均提供[原生受管多人会议](docs/native-meetings.md)和双人访客语音的入口。100 席为受管房间上限，性能数据见[百人测试](docs/load100/README.md)。主持人身份由业务后端验证；终端只接收本场票或访客凭证，不能持有 `parley_sk_`。目前是源码和本地安装入口，尚未发布正式 Go / Swift 标签、npm 或 Maven 包。
+三个终端 SDK 均提供[原生受管多人会议](docs/native-meetings.md)和双人访客语音的入口。100 席为受管房间上限，性能数据见[百人测试](docs/load100/README.md)。主持人身份由业务后端验证；终端只接收本场票或访客凭证，不能持有 `parley_sk_`。Go 后端可安装 `github.com/luminyra/parley/sdk@v0.1.0`。React 与 Android 使用上表的本地打包入口，未发布到 npm 或公共 Maven 仓库。
 
 ## 语音、视频和屏幕共享
 
