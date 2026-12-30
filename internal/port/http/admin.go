@@ -9,7 +9,7 @@ import (
 	"github.com/luminyra/parley/internal/application/meetings"
 	"github.com/luminyra/parley/internal/domain/meeting"
 	"github.com/luminyra/seal"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 )
 
 // AdminHandler exposes the Ward-authenticated operator HTTP API restricted to

@@ -17,7 +17,7 @@ require (
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/trans/ws v0.6.0
 	github.com/luminyra/veto v0.4.1
-	github.com/luminyra/ward/sdk/go v0.15.0
+	github.com/luminyra/ward/sdk/go v0.1.0
 	github.com/luminyra/writ v0.5.0
 	github.com/pion/ice/v4 v4.4.8
 	github.com/pion/interceptor v0.1.51

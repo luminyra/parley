@@ -6,7 +6,7 @@
 **/*.out
 **/bin
 **/dist
-**/clients
+**/sdk/contract
 deck
 site
 theme
