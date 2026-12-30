@@ -18,9 +18,9 @@
 
 | 客户端 | 接入入口与屏幕来源 |
 | --- | --- |
-| [Web / Electron](../clients/react/README.md) | React `MeetingCall` 或 `joinMeeting`，也可直接使用节点的 `/meeting.js` 与 `/meeting`。浏览器使用系统分享选择器，Electron 由主进程处理来源选择。 |
-| [iPhone / iPad](../clients/apple/README.md) | `MeetingCall`、WebRTC 视频轨和 ReplayKit。可采集应用内画面；跨应用共享需要宿主嵌入 [Broadcast Upload Extension](../clients/apple/BROADCAST.md) 并配置 App Group。 |
-| [Android](../clients/android/README.md) | `NativeMeeting` 支持按源发布和绑定视频 renderer。取得当次系统授权后调用 `shareScreen(resultCode, data)`。SDK 启动带通知的 MediaProjection 前台服务并采集屏幕画面。 |
+| [Web / Electron](../sdk/react/README.md) | React `MeetingCall` 或 `joinMeeting`，也可直接使用节点的 `/meeting.js` 与 `/meeting`。浏览器使用系统分享选择器，Electron 由主进程处理来源选择。 |
+| [iPhone / iPad](../sdk/swift/README.md) | `MeetingCall`、WebRTC 视频轨和 ReplayKit。可采集应用内画面；跨应用共享需要宿主嵌入 [Broadcast Upload Extension](../sdk/swift/BROADCAST.md) 并配置 App Group。 |
+| [Android](../sdk/kotlin/README.md) | `NativeMeeting` 支持按源发布和绑定视频 renderer。取得当次系统授权后调用 `shareScreen(resultCode, data)`。SDK 启动带通知的 MediaProjection 前台服务并采集屏幕画面。 |
 
 ## 信令中断后的恢复
 
@@ -59,10 +59,10 @@ Web 演示页的入会耗时从调用 `joinMeeting` 到收到入会确认，外�
 | 验证环境 | 复验入口或验收条件 |
 | --- | --- |
 | Web 双端，直连与本机 TURN | 运行 `bash test/native/run.sh`。两端须入会，受管会议的接收方须实际收到三轨、断线后重新收到三轨，停止屏幕源后仍收到相机和麦克风。 |
-| 两个 Mac Catalyst 客户端 | 运行 `bash clients/apple/Tests/live/run.sh`。双人语音 v1 使用合成音源，两端必须解码出对方的频率。 |
+| 两个 Mac Catalyst 客户端 | 运行 `bash sdk/swift/Tests/live/run.sh`。双人语音 v1 使用合成音源，两端必须解码出对方的频率。 |
 | Chromium 与 Apple SDK | 运行下方的 Apple 互通测试。v1 双向鉴频，v2 由浏览器发布摄像头，Apple 接收端须交付有效视频帧且节点能查到该订阅的首帧记录。 |
-| Android 测试端 | 运行 `bash clients/android/test/interop.sh android`。模拟器与 JVM 主持人的双人语音 v1 须通过鉴频、会控和重连。 |
-| Chromium 与 Android 模拟器 | 运行 `bash clients/android/test/interop.sh video`。浏览器发布 v2 摄像头，Android 须向渲染器交付有效视频帧，节点须收到该轨的首帧记录。 |
+| Android 测试端 | 运行 `bash sdk/kotlin/test/interop.sh android`。模拟器与 JVM 主持人的双人语音 v1 须通过鉴频、会控和重连。 |
+| Chromium 与 Android 模拟器 | 运行 `bash sdk/kotlin/test/interop.sh video`。浏览器发布 v2 摄像头，Android 须向渲染器交付有效视频帧，节点须收到该轨的首帧记录。 |
 | Web、iPhone 与 Android 真机 | 三种组合分别双向通话，记录尝试次数、入会成功次数、首音与首帧时间。在 Wi-Fi 与蜂窝切换、企业网只能经 TURN、蓝牙切换和系统停止共享时分别记录路径、恢复时间和仍在传输的媒体源。需要设备与对应网络单独验收。 |
 
 Apple 互通测试从 Parley 根目录运行。默认使用 Mac Catalyst。若要验证 iOS 模拟器，先导出 `PARLEY_TEST_IOS_SIMULATOR` 为已启动模拟器的 UDID。

@@ -15,31 +15,31 @@ help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 fmt: ## Format Go source files
-	gofmt -w api cmd internal sdk test
+	gofmt -w api cmd internal sdk/go test
 
 fmt-check: ## Verify Go source formatting
-	@files="$$(gofmt -l api cmd internal sdk test)" || exit 1; \
+	@files="$$(gofmt -l api cmd internal sdk/go test)" || exit 1; \
 	test -z "$$files" || { echo "Run gofmt on:"; echo "$$files"; exit 1; }
 
 tidy: ## Verify module metadata
-	@status=0; for dir in . api sdk; do \
+	@status=0; for dir in . api sdk/go; do \
 		(cd "$$dir" && $(GO) mod tidy -diff) || status=1; \
 	done; exit $$status
 
 vet: ## Run Go static analysis
 	$(GO) vet ./...
 	cd api && $(GO) vet ./...
-	cd sdk && $(GO) vet ./...
+	cd sdk/go && $(GO) vet ./...
 
 fix: ## Fail if go fix would change a file in any module (the CI gate)
-	@status=0; for dir in . api sdk; do \
+	@status=0; for dir in . api sdk/go; do \
 		out=$$(cd "$$dir" && $(GO) fix -diff ./...) || status=1; \
 		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
 	done; exit $$status
 
 test: ## Run unit tests with the race detector
 	$(GO) test -race -count=1 $(addprefix -p ,$(GO_TEST_P)) ./cmd/... ./internal/...
-	cd sdk && $(GO) test -race -count=1 ./...
+	cd sdk/go && $(GO) test -race -count=1 ./...
 
 integration: ## Run all Go tests against a disposable PostgreSQL (needs Docker)
 	./test/integration.sh $(addprefix -p ,$(GO_TEST_P))
@@ -50,10 +50,10 @@ browser: ## Run the media tests in Chromium (needs Docker, PARLEY_TEST_CHROME na
 	./test/native/run.sh $(if $(BROWSER_TESTS),-run '$(BROWSER_TESTS)')
 
 react: ## Check, test and build the React client
-	cd clients/react && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build
+	cd sdk/react && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build
 
 android: ## Test, lint and build the Android client
-	cd clients/android && gradle :core:jvmTest :voice:testDebugUnitTest lintDebug :app:assembleDebug
+	cd sdk/kotlin && gradle :core:jvmTest :voice:testDebugUnitTest lintDebug :app:assembleDebug
 
 build: ## Build bin/parley and bin/parley-rtc
 	CGO_ENABLED=0 $(GO) build -trimpath -o bin/ ./cmd/parley ./cmd/parley-rtc

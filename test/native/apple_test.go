@@ -25,7 +25,7 @@ func appleReceiver(ctx context.Context, suite, environment string) *exec.Cmd {
 		destination = "platform=iOS Simulator,id=" + simulator
 	}
 	cmd := exec.CommandContext(ctx, "xcodebuild", "test", "-scheme", "ParleyVoice-Package", "-destination", destination, "-parallel-testing-enabled", "NO", "-derivedDataPath", "DerivedData", "-only-testing:ParleyVoiceTests/"+suite)
-	cmd.Dir = "../../clients/apple"
+	cmd.Dir = "../../sdk/swift"
 	cmd.Env = append(os.Environ(), environment)
 	return cmd
 }

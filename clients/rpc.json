@@ -1,0 +1,9 @@
+{
+  "client": "Parley",
+  "targets": ["typescript", "swift", "kotlin"],
+  "services": {
+    "parley/v1": {
+      "BackendService": "CreateMeeting IssueHostTicket CreateInvitation ListGuests ControlGuest SetMicrophonePolicy EndSession GetUsage"
+    }
+  }
+}

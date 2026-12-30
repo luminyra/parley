@@ -194,7 +194,7 @@ GOWORK=off go test -race -count=1 ./internal/rtc
 GOWORK=off go test -run '^$' -bench '^BenchmarkManagedRTP$' -benchmem -cpu=1 -benchtime=150ms -count=10 ./internal/rtc
 GOWORK=off go test -run '^$' -bench '^BenchmarkManagedLayerRTP$' -benchmem -benchtime=150ms -count=3 ./internal/rtc
 bash test/native/run.sh
-(cd "clients/react" && pnpm typecheck && pnpm test && pnpm build)
+(cd "sdk/react" && pnpm typecheck && pnpm test && pnpm build)
 ```
 
 复验摄像头切层对照。两条命令均只测受损下行的自动选层，各跑三轮。第二条采用默认的能力协商。
@@ -209,9 +209,9 @@ GOWORK=off go test -count=3 -v -run '^TestBrowserManagedAdaptiveLayers$/^downlin
 
 ```sh
 PARLEY_TEST_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" PARLEY_TEST_APPLE=1 GOWORK=off go test -count=1 -v -run '^TestMobileManagedVideo$' -timeout=5m ./test/native
-PARLEY_TEST_VIDEO_RUNS=3 bash clients/android/test/interop.sh video
-PARLEY_TEST_VIDEO_REJOIN=1 bash clients/android/test/interop.sh video
-PARLEY_TEST_VIDEO_REJOIN=stop bash clients/android/test/interop.sh video
+PARLEY_TEST_VIDEO_RUNS=3 bash sdk/kotlin/test/interop.sh video
+PARLEY_TEST_VIDEO_REJOIN=1 bash sdk/kotlin/test/interop.sh video
+PARLEY_TEST_VIDEO_REJOIN=stop bash sdk/kotlin/test/interop.sh video
 ```
 
 复验第二阶段的原生视频。Apple 默认使用 Mac Catalyst，Android 使用模拟器。两端都以 Chromium 为对端，分别覆盖显式订阅、反向发布和受损上行的自动选层。
@@ -220,9 +220,9 @@ PARLEY_TEST_VIDEO_REJOIN=stop bash clients/android/test/interop.sh video
 export PARLEY_TEST_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PARLEY_TEST_APPLE=1 PARLEY_TEST_VIDEO_LAYERS=1 GOWORK=off go test -count=1 -v -run '^TestMobileManagedVideo$' -timeout=5m ./test/native
 PARLEY_TEST_APPLE=1 GOWORK=off go test -count=1 -v -run '^TestMobile(PublishesVideo|AdaptiveVideo)$' -timeout=5m ./test/native
-PARLEY_TEST_VIDEO_LAYERS=1 bash clients/android/test/interop.sh video
-PARLEY_TEST_VIDEO_PUBLISH=1 bash clients/android/test/interop.sh video
-PARLEY_TEST_VIDEO_AUTO=1 bash clients/android/test/interop.sh video
+PARLEY_TEST_VIDEO_LAYERS=1 bash sdk/kotlin/test/interop.sh video
+PARLEY_TEST_VIDEO_PUBLISH=1 bash sdk/kotlin/test/interop.sh video
+PARLEY_TEST_VIDEO_AUTO=1 bash sdk/kotlin/test/interop.sh video
 ```
 
 从 Deck 仓库根目录运行用户关联、移动布局和大房间详情测试。

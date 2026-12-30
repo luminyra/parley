@@ -7,7 +7,7 @@
 还没有发布到 npm。先在 Parley 仓库里打包（需要 Node 22 和 pnpm）：
 
 ```sh
-cd clients/react
+cd sdk/react
 pnpm install
 pnpm pack          # 生成 luminyra-parley-react-0.1.0.tgz
 ```
@@ -15,7 +15,7 @@ pnpm pack          # 生成 luminyra-parley-react-0.1.0.tgz
 再到你的工程里安装这个文件：
 
 ```sh
-npm install /path/to/parley/clients/react/luminyra-parley-react-0.1.0.tgz
+npm install /path/to/parley/sdk/react/luminyra-parley-react-0.1.0.tgz
 ```
 
 发布后才能从 npm 安装：
@@ -113,7 +113,7 @@ import '@luminyra/parley-react/styles.css'
 
 浏览器默认须与信令同源。将 `/rtc/v1` 反代到页面域名并对应设置 `PARLEY_RTC_PUBLIC_URL`，或将跨域页面的完整 Origin 加入节点的 `PARLEY_RTC_BROWSER_ORIGINS`。
 
-自己画界面时用 `useVoiceCall`。文案有 `zh`、`en`、`ja`，用 `strings` 改单条；颜色用 `--parley-*` 变量改，见[样式文件](https://github.com/luminyra/parley/blob/main/clients/react/src/styles.css)开头。
+自己画界面时用 `useVoiceCall`。文案有 `zh`、`en`、`ja`，用 `strings` 改单条；颜色用 `--parley-*` 变量改，见[样式文件](https://github.com/luminyra/parley/blob/main/sdk/react/src/styles.css)开头。
 
 ## 双人语音 v1 行为
 
@@ -132,7 +132,7 @@ import '@luminyra/parley-react/styles.css'
 
 ## 双人语音 v1 的 Electron 接入
 
-页面用同一个组件。主进程加两处，见[完整例子](https://github.com/luminyra/parley/blob/main/clients/react/demo/electron/main.ts)：
+页面用同一个组件。主进程加两处，见[完整例子](https://github.com/luminyra/parley/blob/main/sdk/react/demo/electron/main.ts)：
 
 ```ts
 import { connectAsNativeClient, guardMicrophone } from '@luminyra/parley-react/electron'
@@ -148,7 +148,7 @@ connectAsNativeClient(session.defaultSession, 'wss://rtc.example.com/rtc/v1')
 
 ## 开发
 
-在仓库的 `clients/react` 里运行。需要 Node 22、pnpm、Go、Docker；端到端测试还需要本机 Chrome，装在别处时用 `PARLEY_TEST_CHROME` 指定可执行文件。协议实现是 `internal/rtc/voice.js`，构建时打进产物，这里没有第二份。
+在仓库的 `sdk/react` 里运行。需要 Node 22、pnpm、Go、Docker；端到端测试还需要本机 Chrome，装在别处时用 `PARLEY_TEST_CHROME` 指定可执行文件。协议实现是 `internal/rtc/voice.js`，构建时打进产物，这里没有第二份。
 
 ```sh
 pnpm install

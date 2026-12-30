@@ -10,4 +10,4 @@ protoc -I proto --go_out=gen/go --go_opt=paths=source_relative \
 GOWORK=off go test ./...
 ```
 
-Go 包：`github.com/luminyra/parley/api/gen/go/parley/v1`。常规接入优先用[后端 SDK](../sdk/README.md)。
+Go 包：`github.com/luminyra/parley/api/gen/go/parley/v1`。常规接入优先用[后端 SDK](../sdk/go/README.md)。

@@ -66,7 +66,7 @@ spm() {
 }
 
 # 2. Xcode 工程：Demo 改成远程引用。
-mkdir "$work/xcode"; cp -R "$work/src/clients/apple/Demo" "$work/xcode/Demo"
+mkdir "$work/xcode"; cp -R "$work/src/sdk/swift/Demo" "$work/xcode/Demo"
 rm -rf "$work/xcode/Demo/ParleyVoiceDemo.xcodeproj/project.xcworkspace"
 python3 - "$work/xcode/Demo/ParleyVoiceDemo.xcodeproj/project.pbxproj" "$url" <<'PY'
 import sys

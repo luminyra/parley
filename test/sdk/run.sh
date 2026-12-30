@@ -22,7 +22,7 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-(cd sdk && go mod download all)
+(cd sdk/go && go mod download all)
 go build -o "$work/parley" ./cmd/parley &
 build=$!
 go build -o "$work/parley-rtc" ./cmd/parley-rtc
@@ -32,8 +32,8 @@ python3 -I - "$root" "$work" <<'PY'
 from pathlib import Path
 import json,sys,zipfile
 root,work=map(Path,sys.argv[1:]);version='v0.1.0'
-for name in ['api','sdk']:
-    module='github.com/luminyra/parley/'+name;src=root/name;dst=work/'proxy'/module/'@v';dst.mkdir(parents=True)
+for name, source in [('api', 'api'), ('sdk', 'sdk/go')]:
+    module='github.com/luminyra/parley/'+name;src=root/source;dst=work/'proxy'/module/'@v';dst.mkdir(parents=True)
     (dst/(version+'.info')).write_text(json.dumps({'Version':version,'Time':'2026-01-01T00:00:00Z'}));(dst/(version+'.mod')).write_bytes((src/'go.mod').read_bytes());(dst/'list').write_text(version+'\n')
     with zipfile.ZipFile(dst/(version+'.zip'),'w') as z:
         for f in sorted(src.rglob('*')):
