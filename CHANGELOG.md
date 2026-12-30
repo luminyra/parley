@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+Released as `v0.4.0`.
+
 Update the RTC nodes first, then run `parley migrate` and update the control plane.
+
+### Dependencies
+
+- Require `ward/sdk v0.15.0`.
 
 ### Added
 

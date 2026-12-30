@@ -17,7 +17,7 @@ require (
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/trans/ws v0.6.0
 	github.com/luminyra/veto v0.4.1
-	github.com/luminyra/ward/sdk v0.13.0
+	github.com/luminyra/ward/sdk v0.15.0
 	github.com/luminyra/writ v0.5.0
 	github.com/pion/ice/v4 v4.4.8
 	github.com/pion/interceptor v0.1.51
@@ -50,7 +50,7 @@ require (
 	github.com/luminyra/rx v0.3.3 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
 	github.com/luminyra/trans/rest v0.7.1 // indirect
-	github.com/luminyra/ward/api v0.10.0 // indirect
+	github.com/luminyra/ward/api v0.11.0 // indirect
 	github.com/luminyra/ward/event v0.6.0 // indirect
 	github.com/pion/datachannel v1.6.3 // indirect
 	github.com/pion/dtls/v3 v3.1.15 // indirect
