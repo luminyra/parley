@@ -76,3 +76,37 @@ export async function switchMediaDevice(
 export function stopMediaStream(stream: MediaStream | null | undefined): void {
   stream?.getTracks().forEach(track => track.stop())
 }
+
+/** Emit the initial list and the latest device change. Stop on abort or unsubscribe. */
+export function watchMediaDevices(
+  onChange: (devices: ParleyMediaDevice[]) => void,
+  onError: (error: unknown) => void,
+  signal?: AbortSignal,
+): () => void {
+  if (signal?.aborted) return () => {}
+  const devices = mediaDevices()
+  let generation = 0
+  function refresh() {
+    const revision = ++generation
+    void listMediaDevices().then(
+      list => { if (revision === generation) onChange(list) },
+      error => { if (revision === generation) onError(error) },
+    )
+  }
+  function stop() {
+    ++generation
+    devices.removeEventListener('devicechange', refresh)
+    signal?.removeEventListener('abort', stop)
+  }
+  devices.addEventListener('devicechange', refresh)
+  signal?.addEventListener('abort', stop, { once: true })
+  refresh()
+  return stop
+}
+
+/** Return false when only the system output is available. Permission errors propagate. */
+export async function setAudioOutput(element: HTMLMediaElement, deviceId = ''): Promise<boolean> {
+  if (typeof element.setSinkId !== 'function') return false
+  await element.setSinkId(deviceId)
+  return true
+}

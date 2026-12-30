@@ -27,6 +27,7 @@ npm install --no-audit --no-fund --loglevel=error "$work"/*.tgz "${packages[@]}"
 
 cat > check.tsx <<'TS'
 import { ticketRefresher, VoiceCall, type VoiceState } from '@luminyra/parley-react'
+export { watchMediaDevices, setAudioOutput } from '@luminyra/parley-react/media'
 import { guardMicrophone } from '@luminyra/parley-react/electron'
 import '@luminyra/parley-react/styles.css'
 export const good = <VoiceCall getTicket={ticketRefresher('/t')} onStateChange={(s) => s.phase satisfies VoiceState['phase']} />
@@ -45,6 +46,8 @@ done
 
 cat > ssr.mjs <<'JS'
 import { ticketRefresher, VoiceCall } from '@luminyra/parley-react'
+import { watchMediaDevices, setAudioOutput } from '@luminyra/parley-react/media'
+if (typeof watchMediaDevices !== 'function' || typeof setAudioOutput !== 'function') throw Error('media')
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 const html = renderToString(createElement(VoiceCall, { getTicket: ticketRefresher('/t') }))

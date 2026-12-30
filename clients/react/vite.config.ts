@@ -7,7 +7,7 @@ export default defineConfig({
   build: {
     target: 'es2023',
     minify: false,
-    lib: { entry: { index: 'src/index.ts', electron: 'src/electron.ts' }, formats: ['es'] },
+    lib: { entry: { index: 'src/index.ts', media: 'src/media.ts', electron: 'src/electron.ts' }, formats: ['es'] },
     rollupOptions: { external: [/^react($|\/)/, 'lucide-react', 'electron'] },
   },
   test: { include: ['test/**/*.test.{ts,tsx}'], environment: 'happy-dom', restoreMocks: true },

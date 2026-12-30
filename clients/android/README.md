@@ -70,7 +70,7 @@ PARLEY_TEST_VIDEO_LAYERS=1 test/interop.sh video  # 双层摄像头，以解码�
 PARLEY_TEST_VIDEO_AUTO=1 test/interop.sh video    # TURN 上行受限时手动锁高、恢复自动、降层及恢复高清
 ```
 
-互通测试发 440 Hz 和 880 Hz 合成音，在对端解码后认频率。安卓端把录到的内容换成合成音，在写入播放器前量收到的声音。不碰本机的麦克风和扬声器，结束时清掉自己起的进程、容器和模拟器。模拟器限 2 核 2 GB，用 5580 端口，需要已装好 `android-36/google_apis/arm64-v8a` 镜像，不会自动下载。
+互通测试发 440 Hz 和 880 Hz 合成音，在对端解码后认频率。安卓端把录到的内容换成合成音，在写入播放器前量收到的声音。不碰本机的麦克风和扬声器，结束时清掉自己起的进程、容器和模拟器。模拟器限 2 核 2 GB，用 5580 端口，按主机架构选择 Android 36 Google APIs 系统镜像。ARM64 需要 `arm64-v8a`，x86_64 需要 `x86_64`。请提前安装对应镜像并启用硬件加速，脚本不会自动下载。
 
 视频测试同时输出 `ParleyFirstMedia` 调试日志，记录同一次订阅从创建到工厂可用、候选收集结束、应用应答、查询路径和上报的时间。节点的首帧时间截止于 SDK 收到首个有效解码帧，包含之前的排队和协商。帧到达后才查询 ICE 路径。模拟器冷启动与主机并发负载都会影响读数，此用例不能估算生产 P95。
 
@@ -165,3 +165,7 @@ screenGrant.launch(projection.createScreenCaptureIntent())
 - 节点一次性静音会关闭本地麦克风并释放录音设备。来电抢占音频焦点时也会关麦。自有采集器遇到系统终止事件时，宿主应调用相应的 `stopPublishing`。宿主应处理权限拒绝、发布异常和 `state.mediaError`。使用 `audioRoutes` 观察输出设备，以 `selectRoute` 切换。
 - `session.cancelAndJoin()` 断开信令并停止所有采集。释放所有 renderer 后再 `egl.release()`，应用持有的共享 HTTP 客户端按自身生命周期关闭。离开业务会议、踢人或结束会议仍由业务后端处理。
 - `run()` 返回 `End.Disconnected` 时，宿主可在同一个 `NativeMeeting` 上再次调用 `run()`。如果此时已决定离会，宿主应丢弃该实例；下一场会议创建新的实例。重连时 SDK 重新领票，身份一致时恢复仍在场轨的手动订阅和取消订阅。在重连间隙可以对上次名单中的远端轨调用 `subscribe(track.id, false)`，阻止下次恢复。结束会话、取消运行、身份变更或原轨消失时清除相应选择。麦克风、摄像头和屏幕都需用户重新开启。被移出、被顶替、会议关闭或身份失效时应停止重连。没有后台通话服务的 App 应在切入后台时断开。
+
+## 按可见成员订阅
+
+入会时设置 `autoSubscribe = false`。成员列表或可见范围变化后，把完整成员列表、本人 identity、可见成员的 identity 集合和上次已应用的轨道 ID 集合传入 `planMeetingSubscriptions`。始终保留远端音频和屏幕共享，只接收可见成员的摄像头。用 `subscribe(trackId, enabled)` 先执行 `unsubscribe`，再执行 `subscribe`。成功后保存 `desired`，切换会议或身份时清空。此方法只计算变化，不申请设备权限。

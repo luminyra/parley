@@ -163,3 +163,7 @@ iPhone 17 模拟器和 Mac Catalyst 已通过与 Chromium 的双向合成语音�
 1. 在 `Demo/Local.xcconfig` 写 `DEVELOPMENT_TEAM = 你的团队`，用 Xcode 打开 `Demo/ParleyVoiceDemo.xcodeproj` 装到手机。
 2. 按双人语音说明启动服务，监听地址和 `PARLEY_RTC_PUBLIC_URL` 换成手机能访问的局域网地址。Demo 只对本地网络放开明文连接，正式 App 要用 HTTPS 和 WSS。
 3. 访客填邀请。主持人要填接入应用自己的领票地址，Demo 不接受应用密钥。
+
+## 按可见成员订阅
+
+使用手动订阅。成员列表或可见范围变化后，把完整成员列表、本人 identity、可见成员的 identity 集合和上次已应用的轨道 ID 集合传入 `MeetingSubscriptions`。始终保留远端音频和屏幕共享，只接收可见成员的摄像头。用 `subscribe(_:) 和 unsubscribe(_:)` 先执行 `unsubscribe`，再执行 `subscribe`。成功后保存 `desired`，切换会议或身份时清空。此方法只计算变化，不申请设备权限。

@@ -40,3 +40,24 @@ export interface MeetingOptions {
 }
 export const meetingProtocol = native.meetingProtocol as 'parley-rtc.v2'
 export const joinMeeting = native.joinMeeting as (options: MeetingOptions) => Promise<MeetingConnection>
+
+/** 保留远端音频和共享屏幕，摄像头仅订阅可见成员。 */
+export function planMeetingSubscriptions(
+  participants: readonly MeetingParticipant[],
+  localIdentity: string,
+  visible: ReadonlySet<string>,
+  current: ReadonlySet<string> = new Set(),
+) {
+  const desired = new Set<string>()
+  for (const member of participants) {
+    if (member.identity === localIdentity) continue
+    for (const track of member.tracks) {
+      if (track.source !== 'camera' || visible.has(member.identity)) desired.add(track.id)
+    }
+  }
+  return {
+    desired,
+    subscribe: [...desired].filter(id => !current.has(id)),
+    unsubscribe: [...current].filter(id => !desired.has(id)),
+  }
+}

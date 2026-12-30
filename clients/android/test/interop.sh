@@ -33,16 +33,29 @@ port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)
 if [[ $mode == android || $mode == video ]]; then
   adb=$ANDROID_HOME/platform-tools/adb
   console=5580 serial=emulator-5580
-  image=system-images/android-36/google_apis/arm64-v8a
+  case "$(uname -m)" in
+    arm64|aarch64) abi=arm64-v8a arch=arm64 ;;
+    x86_64) abi=x86_64 arch=x86_64 ;;
+    *) echo "不支持的模拟器架构 $(uname -m)" >&2; exit 2 ;;
+  esac
+  image=system-images/android-36/google_apis/$abi
   [[ -d $ANDROID_HOME/$image ]] || { echo "没有系统镜像 $image，不自动下载" >&2; exit 2; }
-  if lsof -nP -iTCP:$console -iTCP:$((console + 1)) -sTCP:LISTEN >/dev/null; then echo "端口 $console 已被占用" >&2; exit 2; fi
+  python3 - "$console" <<'PY'
+import socket, sys
+for port in (int(sys.argv[1]), int(sys.argv[1]) + 1):
+    with socket.socket() as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError as error:
+            sys.exit(f"端口 {port} 不可用: {error}")
+PY
   export ANDROID_AVD_HOME=$work/avd
   mkdir -p "$ANDROID_AVD_HOME/parley.avd"
   printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/parley.avd" >"$ANDROID_AVD_HOME/parley.ini"
   cat >"$ANDROID_AVD_HOME/parley.avd/config.ini" <<INI
 AvdId=parley
-abi.type=arm64-v8a
-hw.cpu.arch=arm64
+abi.type=$abi
+hw.cpu.arch=$arch
 hw.cpu.ncore=2
 hw.ramSize=2048
 hw.lcd.width=720

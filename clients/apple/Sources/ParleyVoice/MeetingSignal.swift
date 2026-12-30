@@ -1,20 +1,5 @@
 import Foundation
 
-public enum MeetingSource: String, Sendable, Codable, CaseIterable { case microphone, camera, screen }
-public enum MeetingVideoLayer: String, Sendable, Codable { case low, high }
-
-public struct MeetingParticipant: Decodable, Sendable, Equatable {
-    public struct Track: Decodable, Sendable, Equatable, Identifiable {
-        public let id: String
-        public let source: MeetingSource
-        private let declaredLayers: [String]?
-        enum CodingKeys: String, CodingKey { case id, source, declaredLayers = "layers" }
-        public var layers: [MeetingVideoLayer] { (declaredLayers ?? []).compactMap(MeetingVideoLayer.init(rawValue:)) }
-    }
-    public let identity, name, sid: String
-    public let tracks: [Track]
-}
-
 public enum MeetingError: Error, Sendable {
     case invalidTicket, notJoined, invalidSignal, permissionDenied, unavailable, waiting, syncing
 }
