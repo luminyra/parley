@@ -258,7 +258,7 @@ func (n *Node) negotiate(t *mediaPipe, raw string) bool {
 	if t.stopped.Load() || !valid {
 		return false
 	}
-	pc, err := n.api.NewPeerConnection(webrtc.Configuration{})
+	pc, err := n.newPeerConnection(up, func() { n.fail(t, "transport_failed") })
 	if err != nil {
 		return false
 	}

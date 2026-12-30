@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Limit the RTP and RTCP streams of each media connection, in calls and managed meetings, and close a connection that exceeds them. RTCP from more than 32 senders on one connection is ignored. Unread media is buffered up to 256 KiB per stream instead of 1 MB.
 - Bound what a video subscription sends again after NACKs to half of what it sends, plus a burst of 256 KiB, and assume a round trip of at least 20 ms.
 
 ## [0.4.0] - 2026-12-31

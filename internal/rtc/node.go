@@ -21,6 +21,8 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/ws"
+	"github.com/pion/ice/v4"
+	"github.com/pion/interceptor"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -63,7 +65,10 @@ type Node struct {
 	mu               sync.Mutex
 	rooms            map[string]*room
 	tickets          map[[32]byte]grant
-	api              *webrtc.API
+	media            *webrtc.MediaEngine
+	interceptors     *interceptor.Registry
+	settings         webrtc.SettingEngine // each connection adds its own limits
+	mux              ice.UDPMux           // nil without a shared port
 	url, origin      string
 	controlHash      [32]byte
 	seats, maxSeats  int // admitted sockets, including peers still retiring
@@ -119,36 +124,40 @@ func NewWithNetwork(publicURL, key string, network NetworkConfig) (*Node, error)
 		return nil, e
 	}
 	var closeMux func()
+	var shared ice.UDPMux
 	if network.UDPPort != 0 {
 		mux, err := network.listenMux()
 		if err != nil {
 			return nil, err
 		}
-		settings.SetICEUDPMux(mux)
+		shared = mux
 		closeMux = sync.OnceFunc(func() { _ = mux.Close() })
 	}
 	settings.SetICETimeouts(5*time.Second, 10*time.Second, 2*time.Second)
 	lifetime, cancel := context.WithCancel(context.Background())
 	n := &Node{
-		closeMux:    closeMux,
-		lifetime:    lifetime,
-		cancel:      cancel,
-		drained:     make(chan struct{}),
-		rooms:       make(map[string]*room),
-		tickets:     make(map[[32]byte]grant),
-		v2Rooms:     make(map[string]*managedRoom),
-		v2Tickets:   make(map[[32]byte]managedGrant),
-		resumes:     make(map[[32]byte]*managedPeer),
-		resumeGrace: resumeGrace,
-		api:         webrtc.NewAPI(webrtc.WithSettingEngine(settings), webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(interceptors)),
-		url:         base + SignalPath,
-		v2URL:       base + ManagedSignalPath,
-		origin:      scheme + "://" + u.Host,
-		controlHash: sha256.Sum256([]byte("Bearer " + key)),
-		maxSeats:    maxSeats,
-		maxPending:  maxPending,
-		pendingByIP: make(map[string]int),
-		offers:      make(chan struct{}, 32),
+		closeMux:     closeMux,
+		lifetime:     lifetime,
+		cancel:       cancel,
+		drained:      make(chan struct{}),
+		rooms:        make(map[string]*room),
+		tickets:      make(map[[32]byte]grant),
+		v2Rooms:      make(map[string]*managedRoom),
+		v2Tickets:    make(map[[32]byte]managedGrant),
+		resumes:      make(map[[32]byte]*managedPeer),
+		resumeGrace:  resumeGrace,
+		media:        m,
+		interceptors: interceptors,
+		settings:     settings,
+		mux:          shared,
+		url:          base + SignalPath,
+		v2URL:        base + ManagedSignalPath,
+		origin:       scheme + "://" + u.Host,
+		controlHash:  sha256.Sum256([]byte("Bearer " + key)),
+		maxSeats:     maxSeats,
+		maxPending:   maxPending,
+		pendingByIP:  make(map[string]int),
+		offers:       make(chan struct{}, 32),
 	}
 	n.signaling = ws.Server{
 		MaxMessageBytes: 64 << 10,

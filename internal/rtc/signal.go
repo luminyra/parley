@@ -163,7 +163,8 @@ func (n *Node) signal(ws *signalConn) {
 	if !onlyAudio(offer.SDP) {
 		return
 	}
-	pc, e := n.api.NewPeerConnection(webrtc.Configuration{})
+	var p *peer // set before negotiation, so before any packet arrives
+	pc, e := n.newPeerConnection(true, func() { p.stop("") })
 	if e != nil {
 		return
 	}
@@ -176,7 +177,7 @@ func (n *Node) signal(ws *signalConn) {
 	if e != nil {
 		return
 	}
-	p := &peer{id: g.id, sid: uuid.NewString(), ws: ws, pc: pc, out: out, mic: g.mic}
+	p = &peer{id: g.id, sid: uuid.NewString(), ws: ws, pc: pc, out: out, mic: g.mic}
 	// Consume only once and recheck after allocating: a concurrent kick/close may have revoked the ticket.
 	n.mu.Lock()
 	r := n.rooms[g.room]

@@ -20,7 +20,7 @@ func TestLoopbackOnlyGathersLocalUDP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pc, err := n.api.NewPeerConnection(webrtc.Configuration{})
+	pc, err := n.newPeerConnection(true, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestSharedPortLifecycle(t *testing.T) {
 	}
 	for range 2 {
 		count := 0
-		for line := range strings.SplitSeq(sharedSDP(t, n.api), "\n") {
+		for line := range strings.SplitSeq(sharedSDP(t, func() (*webrtc.PeerConnection, error) { return n.newPeerConnection(true, func() {}) }), "\n") {
 			if strings.HasPrefix(line, "a=candidate:") {
 				fields := strings.Fields(line)
 				if fields[4] != "127.0.0.1" || fields[5] != strconv.Itoa(int(cfg.UDPPort)) {
@@ -105,9 +105,9 @@ func TestSharedPortLifecycle(t *testing.T) {
 	next.Shutdown(t.Context())
 }
 
-func sharedSDP(t *testing.T, api *webrtc.API) string {
+func sharedSDP(t *testing.T, connect func() (*webrtc.PeerConnection, error)) string {
 	t.Helper()
-	pc, err := api.NewPeerConnection(webrtc.Configuration{})
+	pc, err := connect()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,9 @@ func TestSharedPortAdvertisedIP(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.SetICEUDPMux(mux)
-	sdp := sharedSDP(t, webrtc.NewAPI(webrtc.WithSettingEngine(settings)))
+	sdp := sharedSDP(t, func() (*webrtc.PeerConnection, error) {
+		return webrtc.NewAPI(webrtc.WithSettingEngine(settings)).NewPeerConnection(webrtc.Configuration{})
+	})
 	seen := map[string]bool{}
 	for line := range strings.SplitSeq(sdp, "\n") {
 		if strings.HasPrefix(line, "a=candidate:") {

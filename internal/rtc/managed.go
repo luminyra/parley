@@ -265,10 +265,17 @@ func (c retirement) finish(n *Node, reason string) {
 				for t := range jobs {
 					<-t.setupDone
 					if t.pc != nil {
-						if t.output != nil && t.pc.SCTP() != nil {
-							// Interrupt a blocked SRTP write before Close unbinds its track.
-							if dtls := t.pc.SCTP().Transport(); dtls != nil && dtls.ICETransport() != nil {
-								_ = dtls.ICETransport().Stop()
+						if t.writerDone != nil {
+							select {
+							case <-t.writerDone:
+							case <-time.After(100 * time.Millisecond):
+								// Interrupt a blocked SRTP write before Close unbinds its track. Only
+								// then: Close can hang if ICE stops before it with new streams queued.
+								if t.pc.SCTP() != nil {
+									if dtls := t.pc.SCTP().Transport(); dtls != nil && dtls.ICETransport() != nil {
+										_ = dtls.ICETransport().Stop()
+									}
+								}
 							}
 						}
 						_ = t.pc.Close()
