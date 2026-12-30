@@ -164,3 +164,76 @@ func BenchmarkPacketHistory(b *testing.B) {
 		h.add(&rtp.Header{SequenceNumber: uint16(i)}, payload, now.Add(time.Duration(i)*5*time.Millisecond))
 	}
 }
+
+// Feedback alone cannot make a subscription send its history over and over.
+func TestNackRetransmissionIsBudgeted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const size, packets = 1000, 1000
+		for _, reports := range []bool{false, true} { // the round trip is the peer's claim
+			responder, _ := nackResponders{}.NewInterceptor("")
+			total := 0
+			writer := responder.BindLocalStream(
+				&interceptor.StreamInfo{SSRC: 7, RTCPFeedback: []interceptor.RTCPFeedback{{Type: "nack"}}},
+				interceptor.RTPWriterFunc(func(_ *rtp.Header, p []byte, _ interceptor.Attributes) (int, error) {
+					total += len(p) + packetOverhead
+					return len(p), nil
+				}),
+			)
+			var all []uint16
+			for seq := range uint16(packets) {
+				all = append(all, seq)
+			}
+			feedback := []rtcp.Packet{&rtcp.TransportLayerNack{MediaSSRC: 7, Nacks: rtcp.NackPairsFromSequenceNumbers(all)}}
+			raw, err := rtcp.Marshal(feedback)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader := responder.BindRTCPReader(interceptor.RTCPReaderFunc(func(b []byte, a interceptor.Attributes) (int, interceptor.Attributes, error) {
+				return copy(b, raw), a, nil
+			}))
+			sent := 0
+			for seq := range uint16(packets) {
+				if _, err := writer.Write(&rtp.Header{SSRC: 7, SequenceNumber: seq}, make([]byte, size), nil); err != nil {
+					t.Fatal(err)
+				}
+				sent += size + packetOverhead
+				if reports {
+					now := time.Now()
+					at := uint32(now.Unix()+2208988800)<<16 | uint32(uint64(now.Nanosecond())<<16/1e9)
+					responder.(*nackResponder).observe([]rtcp.ReceptionReport{{SSRC: 7, LastSenderReport: at}})
+				}
+				if _, _, err := reader.Read(make([]byte, 1500), nil); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(time.Millisecond)
+			}
+			again := total - sent
+			if again > sent/resendShare+resendBurst {
+				t.Fatalf("sent %d bytes again for %d bytes of media", again, sent)
+			}
+			if again < sent/resendShare {
+				t.Fatalf("only %d bytes sent again for %d bytes of media", again, sent)
+			}
+			_ = responder.Close()
+		}
+	})
+}
+
+// Without a usable round trip, a packet still under way is not sent again.
+func TestNackAssumesARoundTrip(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sent := 0
+		s := &sentStream{budget: resendBurst, writer: interceptor.RTPWriterFunc(func(*rtp.Header, []byte, interceptor.Attributes) (int, error) {
+			sent++
+			return 0, nil
+		})}
+		s.history.add(&rtp.Header{SequenceNumber: 1}, []byte{1}, time.Now())
+		for _, want := range []int{1, 1, 2} {
+			s.resend([]rtcp.NackPair{{PacketID: 1}})
+			if sent != want {
+				t.Fatalf("sent %d times, want %d", sent, want)
+			}
+			time.Sleep(minRoundTrip/2 + 3*time.Millisecond)
+		}
+	})
+}

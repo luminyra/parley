@@ -21,6 +21,16 @@ const (
 	// burst of a large keyframe.
 	historyAge     = 2 * time.Second
 	historyPackets = 1024 // a power of two
+
+	// A subscription repeats at most half of what it sends, plus a burst for a
+	// lost keyframe or a short outage. Beyond that the link is congested, where
+	// repeats only make it worse, and all peers share the node's uplink.
+	resendBurst    = 256 << 10
+	resendShare    = 2  // one byte again for every two sent
+	packetOverhead = 50 // IP, UDP, RTP and SRTP
+
+	// Assumed for a peer that reports no round trip, or a shorter one.
+	minRoundTrip = 20 * time.Millisecond
 )
 
 // newInterceptors is Pion's default chain with a history bounded by age.
@@ -170,6 +180,7 @@ type sentStream struct {
 	closed  bool
 	rtxSeq  uint16
 	rtt     time.Duration // smoothed, zero until the first receiver report
+	budget  int           // bytes that may be sent again
 }
 
 func (n *nackResponder) BindLocalStream(info *interceptor.StreamInfo, writer interceptor.RTPWriter) interceptor.RTPWriter {
@@ -180,7 +191,7 @@ func (n *nackResponder) BindLocalStream(info *interceptor.StreamInfo, writer int
 	if !supported {
 		return writer
 	}
-	s := &sentStream{writer: writer, rtxSSRC: info.SSRCRetransmission, rtxType: info.PayloadTypeRetransmission, rtxSeq: uint16(rand.Uint32())}
+	s := &sentStream{writer: writer, rtxSSRC: info.SSRCRetransmission, rtxType: info.PayloadTypeRetransmission, rtxSeq: uint16(rand.Uint32()), budget: resendBurst}
 	ssrc := info.SSRC
 	n.mu.Lock()
 	n.streams[ssrc] = s
@@ -190,6 +201,7 @@ func (n *nackResponder) BindLocalStream(info *interceptor.StreamInfo, writer int
 			s.mu.Lock()
 			if !s.closed {
 				s.history.add(h, payload, time.Now())
+				s.budget = min(s.budget+(len(payload)+packetOverhead)/resendShare, resendBurst)
 			}
 			s.mu.Unlock()
 		}
@@ -284,20 +296,27 @@ func (n *nackResponder) observe(reports []rtcp.ReceptionReport) {
 }
 
 // resend answers in the goroutine that reads the feedback, so a peer that floods
-// NACKs slows down only itself. A packet sent again less than a round trip ago is
-// probably still under way.
+// NACKs slows down only itself, and the budget bounds what it gets for them. A
+// packet sent again less than a round trip ago is probably still under way.
 func (s *sentStream) resend(nacks []rtcp.NackPair) {
 	var buf [receiveMTU + 3]byte
 	for i := range nacks {
-		failed := false
+		stop := false
 		nacks[i].Range(func(seq uint16) bool {
 			now := time.Now()
 			s.mu.Lock()
 			p := s.history.get(seq, now)
-			if p == nil || !p.resent.IsZero() && now.Sub(p.resent) < s.rtt+5*time.Millisecond {
+			if p == nil || !p.resent.IsZero() && now.Sub(p.resent) < max(s.rtt, minRoundTrip)+5*time.Millisecond {
 				s.mu.Unlock()
 				return true
 			}
+			cost := p.size + packetOverhead
+			if cost > s.budget {
+				s.mu.Unlock()
+				stop = true
+				return false
+			}
+			s.budget -= cost
 			p.resent = now
 			header, payload := p.header.Clone(), buf[:0]
 			if s.rtxSSRC != 0 && s.rtxType != 0 { // RFC 4588: the original number leads the payload.
@@ -309,10 +328,10 @@ func (s *sentStream) resend(nacks []rtcp.NackPair) {
 			payload = append(payload, p.payloadBuf[:p.size]...)
 			s.mu.Unlock()
 			_, err := s.writer.Write(&header, payload, nil)
-			failed = err != nil
-			return !failed
+			stop = err != nil
+			return !stop
 		})
-		if failed {
+		if stop {
 			return
 		}
 	}

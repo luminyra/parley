@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Bound what a video subscription sends again after NACKs to half of what it sends, plus a burst of 256 KiB, and assume a round trip of at least 20 ms.
+
 ## [0.4.0] - 2026-12-31
 
 Released as `v0.4.0`.
