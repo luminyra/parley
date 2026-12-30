@@ -15,7 +15,6 @@ import (
 )
 
 func TestNewClusterConfiguration(t *testing.T) {
-	lookup := func(context.Context, string) (string, error) { return "east", nil }
 	for _, tc := range []struct {
 		name   string
 		config string
@@ -32,7 +31,7 @@ func TestNewClusterConfiguration(t *testing.T) {
 		{name: "credentials", config: "east=http://user:pass@east.invalid", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, active, err := NewCluster("http://default.invalid", strings.Repeat("k", 32), tc.config, lookup)
+			got, active, err := NewCluster(Config{AdminURL: "http://default.invalid", Key: strings.Repeat("k", 32), Nodes: tc.config})
 			if tc.want {
 				if err != nil || got == nil || !slicesEqual(active, tc.active) {
 					t.Fatalf("NewCluster() = active %v, err %v, want %v", active, err, tc.active)
@@ -62,19 +61,14 @@ func TestNewClusterRoutesByPersistedSession(t *testing.T) {
 	defer east.Close()
 	west := server(`{"url":"wss://west.example/rtc/v1","token":"west","role":"host","protocol":"parley-rtc.v1","expiresAt":"` + time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano) + `"}`)
 	defer west.Close()
-	client, active, err := NewCluster(east.URL, strings.Repeat("k", 32), "east="+east.URL+",west="+west.URL, func(_ context.Context, id string) (string, error) {
-		if id == "west-room" {
-			return "west", nil
-		}
-		return "east", nil
-	})
+	client, active, err := NewCluster(Config{AdminURL: east.URL, Key: strings.Repeat("k", 32), Nodes: "east=" + east.URL + ",west=" + west.URL})
 	if err != nil || len(active) != 2 {
 		t.Fatalf("NewCluster() = active %v, err %v", active, err)
 	}
-	if _, err := client.Issue(context.Background(), media.Join{SessionID: "east-room", Identity: "owner", Role: "host"}); err != nil {
+	if _, err := client.Issue(context.Background(), media.Join{SessionID: "east-room", Node: "east", Identity: "owner", Role: "host"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Issue(context.Background(), media.Join{SessionID: "west-room", Identity: "owner", Role: "host"}); err != nil {
+	if _, err := client.Issue(context.Background(), media.Join{SessionID: "west-room", Node: "west", Identity: "owner", Role: "host"}); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -85,13 +79,11 @@ func TestNewClusterRoutesByPersistedSession(t *testing.T) {
 }
 
 func TestNewClusterDoesNotFallbackUnknownSession(t *testing.T) {
-	client, _, err := NewCluster("http://default.invalid", strings.Repeat("k", 32), "east=http://east.invalid", func(context.Context, string) (string, error) {
-		return "missing", nil
-	})
+	client, _, err := NewCluster(Config{AdminURL: "http://default.invalid", Key: strings.Repeat("k", 32), Nodes: "east=http://east.invalid"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Snapshot(context.Background(), "unknown")
+	_, err = client.Snapshot(context.Background(), media.Room{SessionID: "unknown", Node: "missing"})
 	if !errors.Is(err, media.ErrUnavailable) {
 		t.Fatalf("Snapshot() error = %v, want media.ErrUnavailable", err)
 	}

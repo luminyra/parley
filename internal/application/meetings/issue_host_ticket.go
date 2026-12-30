@@ -28,18 +28,15 @@ func (h issueHostTicketHandler) Handle(ctx context.Context, in IssueHostTicketCm
 	if err != nil {
 		return media.Ticket{}, meeting.ErrNotFound
 	}
-	var ticket media.Ticket
-	err = h.c.withSession(ctx, in.AppID, sid, func(ctx context.Context, ss meeting.Session) error {
+	ticket, issued, err := h.c.issueTicket(ctx, in.AppID, sid, func(_ context.Context, ss meeting.Session) (meeting.JoinIntent, bool, error) {
 		if err := ss.EnsureOpenInvitation(); err != nil {
-			return err
+			return meeting.JoinIntent{}, false, err
 		}
-		t, err := h.c.signTicket(ctx, ss, ss.HostJoinIntent())
-		if err != nil {
-			return err
-		}
-		ticket = t
-		return nil
-	})
+		return ss.HostJoinIntent(), true, nil
+	}, nil)
+	if err == nil && !issued {
+		err = meeting.ErrMediaUnavailable
+	}
 	return ticket, err
 }
 

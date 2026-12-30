@@ -30,7 +30,7 @@ func splicePacket(seq uint16, ts uint32, head, end, wide bool, id int, base, tk 
 	}
 	b = append(b, byte(id), base, tk)
 	b = append(b, body...)
-	return &rtp.Packet{Header: rtp.Header{Version: 2, PayloadType: 99, SSRC: 11, SequenceNumber: seq, Timestamp: ts, Marker: end}, Payload: b}
+	return &rtp.Packet{Version: 2, PayloadType: 99, SSRC: 11, SequenceNumber: seq, Timestamp: ts, Marker: end, Payload: b}
 }
 func spliceFields(t *testing.T, p *rtp.Packet, seq uint16, ts uint32, id uint16, base, tk byte, wide bool) []byte {
 	t.Helper()
@@ -213,7 +213,7 @@ func TestVP8SwitchRejectAndRecover(t *testing.T) {
 	var ts uint32 = 1000
 	for _, bad := range [][]byte{{}, {0x80}, {0x90, 0xf0, 0x80}, {0x10, 1}, {0x10, 0}, {0x10, 0xe0, 0xff, 0xff, 0x9d, 1, 0x2a, 16, 0, 16, 0}, append([]byte{0x10}, f[:18]...)} {
 		ts += 100
-		out, sw, _ := s.push("low", &rtp.Packet{Header: rtp.Header{Timestamp: ts, Marker: true}, Payload: bad})
+		out, sw, _ := s.push("low", &rtp.Packet{Timestamp: ts, Marker: true, Payload: bad})
 		if len(out) != 0 || sw {
 			t.Fatalf("accepted malformed frame %x", bad)
 		}

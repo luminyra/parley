@@ -14,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -299,16 +300,32 @@ func metrics(clients *[n]client) (map[string]float64, error) {
 			m["gaps"] += float64(f.gaps.Load())
 		}
 	}
-	stat, e := os.ReadFile("/bench-stats/cpu")
+	micros, e := nodeStat("usage_usec")
 	if e != nil {
-		return nil, e
-	}
-	var micros uint64
-	if _, e = fmt.Sscanf(string(stat), "usage_usec %d", &micros); e != nil {
 		return nil, e
 	}
 	m["cpu_seconds"] = float64(micros) / 1e6
 	return m, nil
+}
+
+// nodeStat reads one counter of the node's container: cpu.stat and memory.stat.
+func nodeStat(name string) (uint64, error) {
+	stat, e := os.ReadFile("/bench-stats/node")
+	if e != nil {
+		return 0, e
+	}
+	for line := range strings.Lines(string(stat)) {
+		if value, ok := strings.CutPrefix(line, name+" "); ok {
+			return strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+		}
+	}
+	return 0, fmt.Errorf("no %s in the node statistics", name)
+}
+
+// anonMiB is the memory of the node process, without the page cache.
+func anonMiB() (float64, error) {
+	bytes, e := nodeStat("anon")
+	return float64(bytes) / (1 << 20), e
 }
 func emit(p payload) { _ = json.NewEncoder(os.Stdout).Encode(p) }
 func run() error {
@@ -335,7 +352,7 @@ func run() error {
 	var clients [n]client
 	errs := make(chan error, 1)
 	engine := &webrtc.MediaEngine{}
-	if e = engine.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90000}, PayloadType: 96}, webrtc.RTPCodecTypeVideo); e != nil {
+	if e = engine.RegisterCodec(webrtc.RTPCodecParameters{MimeType: webrtc.MimeTypeVP8, ClockRate: 90000, PayloadType: 96}, webrtc.RTPCodecTypeVideo); e != nil {
 		return e
 	}
 	var settings webrtc.SettingEngine
@@ -401,7 +418,7 @@ func run() error {
 	}
 	slices.Sort(lat)
 	emit(payload{"phase": "joined", "participants": n, "ramp_seconds": time.Since(start).Seconds(), "join_p95_ms": lat[94].Milliseconds(), "join_max_ms": lat[n-1].Milliseconds(), "seat_101": extra["code"]})
-	for i := 0; i < 11; i++ {
+	for i := range 11 {
 		size := 1
 		if i < 2 {
 			size = 0
@@ -478,6 +495,11 @@ func run() error {
 	t0 := time.Now()
 	var total uint64
 	low := 900
+	startMem, e := anonMiB()
+	if e != nil {
+		return e
+	}
+	peakMem := startMem
 	last := snap()
 	for elapsed := 0; elapsed < seconds; {
 		step := min(5, seconds-elapsed)
@@ -493,11 +515,16 @@ func run() error {
 			return e
 		default:
 		}
-		if elapsed%60 == 0 {
-			emit(payload{"phase": "progress", "steady_seconds": elapsed, "active_tracks": got, "window_payload_mbps": float64(bytes) * 8 / float64(step) / 1e6})
+		mem, e := anonMiB()
+		if e != nil {
+			return e
+		}
+		peakMem = max(peakMem, mem)
+		if elapsed%15 == 0 {
+			emit(payload{"phase": "progress", "steady_seconds": elapsed, "sfu_anon_mib": mem, "active_tracks": got, "window_payload_mbps": float64(bytes) * 8 / float64(step) / 1e6})
 		}
 		if got < 900 {
-			return fmt.Errorf("only %d/900 active tracks at second %d", got, elapsed)
+			return fmt.Errorf("only %d/900 active tracks at second %d, node at %.0f MiB", got, elapsed, mem)
 		}
 	}
 	dt := time.Since(t0).Seconds()
@@ -525,7 +552,7 @@ func run() error {
 			connected++
 		}
 	}
-	emit(payload{"phase": "steady", "seconds": dt, "connected": connected, "min_active_tracks_per_window": low, "received_payload_mbps": mbps, "sfu_cpu_cores": cpu, "sfu_cpu_pct_of_2_cores": 50 * cpu, "receiver_sequence_gap_pct": loss, "counter_deltas": deltas})
+	emit(payload{"phase": "steady", "seconds": dt, "connected": connected, "min_active_tracks_per_window": low, "received_payload_mbps": mbps, "sfu_cpu_cores": cpu, "sfu_anon_mib_start": startMem, "sfu_anon_mib_peak": peakMem, "sfu_cpu_pct_of_2_cores": 50 * cpu, "receiver_sequence_gap_pct": loss, "counter_deltas": deltas})
 	cancel()
 	if connected != n || mbps < 243 || math.IsNaN(cpu) || cpu <= 0 || cpu >= 1 || loss >= 0.5 {
 		return errors.New("baseline failed: population, delivery (>=90% of 270 Mbps), or SFU CPU (<50% of 2 cores) or receiver sequence gaps (<0.5%)")

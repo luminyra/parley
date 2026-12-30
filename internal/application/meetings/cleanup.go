@@ -2,48 +2,41 @@ package meetings
 
 import (
 	"context"
-	"fmt"
-	"time"
+
+	"github.com/luminyra/parley/internal/domain/meeting"
+	"github.com/luminyra/parley/internal/media"
 )
 
-// CleanupSessionsCmd expires overdue sessions and closes ended rooms on the media node.
-type CleanupSessionsCmd struct{}
-
-type cleanupSessionsHandler struct{ c *Commands }
-
-func (h cleanupSessionsHandler) Handle(ctx context.Context, _ CleanupSessionsCmd) (struct{}, error) {
-	if err := h.c.Store.ExpireOverdueSessions(ctx); err != nil {
-		return struct{}{}, err
-	}
-	ids, err := h.c.Store.UncleanedEndedSessions(ctx, 100)
-	if err != nil {
-		return struct{}{}, err
-	}
-	var failed int
-	for _, id := range ids {
-		if h.c.Media == nil {
-			failed++
-			continue
-		}
-		op, cancel := context.WithTimeout(ctx, 4*time.Second)
-		err := h.c.Media.Close(op, id)
-		cancel()
-		if err != nil {
-			failed++
-			continue
-		}
-		if err := h.c.Store.MarkSessionCleaned(ctx, id); err != nil {
-			return struct{}{}, err
-		}
-	}
-	if failed > 0 {
-		return struct{}{}, fmt.Errorf("%d room deletions pending", failed)
-	}
-	return struct{}{}, nil
+// CleanupSessionCmd closes one ended or moved room on its media node.
+type CleanupSessionCmd struct {
+	Job meeting.CleanupJob
 }
 
-// Cleanup runs the CleanupSessions command.
-func (c *Commands) Cleanup(ctx context.Context) error {
-	_, err := c.init().cleanupSessions.Handle(ctx, CleanupSessionsCmd{})
+type cleanupSessionHandler struct{ c *Commands }
+
+func (h cleanupSessionHandler) Handle(ctx context.Context, in CleanupSessionCmd) (struct{}, error) {
+	return struct{}{}, h.c.closeRoom(ctx, in.Job)
+}
+
+// closeRoom closes an ended or moved room and completes the attempt. A failed attempt is
+// retried when its lease runs out.
+func (c *Commands) closeRoom(ctx context.Context, job meeting.CleanupJob) error {
+	if c.Media == nil {
+		return meeting.ErrMediaUnavailable
+	}
+	room := media.Room{SessionID: job.SessionID, Node: job.Node, Epoch: job.Epoch, Managed: job.Managed}
+	closeRoom, complete := c.Media.Close, c.Store.CompleteSessionCleanup
+	if job.Moved {
+		closeRoom, complete = c.Media.Leave, c.Store.CompleteMovedRoom
+	}
+	if closeRoom(ctx, room) != nil {
+		return meeting.ErrMediaUnavailable
+	}
+	return complete(ctx, job)
+}
+
+// CleanupSession runs the CleanupSession command.
+func (c *Commands) CleanupSession(ctx context.Context, job meeting.CleanupJob) error {
+	_, err := c.init().cleanupSession.Handle(ctx, CleanupSessionCmd{Job: job})
 	return err
 }

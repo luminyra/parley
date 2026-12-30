@@ -133,7 +133,7 @@ func TestWritesStayBounded(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := node.signaling.Upgrade(w, r)
 		if err == nil {
-			conns <- &signalConn{conn, t.Context()}
+			conns <- &signalConn{Conn: conn, lifetime: t.Context()}
 		}
 	}))
 	t.Cleanup(srv.Close)

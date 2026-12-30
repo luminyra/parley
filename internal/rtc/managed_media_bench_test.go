@@ -59,7 +59,7 @@ func BenchmarkManagedLayerRTP(b *testing.B) {
 				s.connected.Store(true)
 				pub.changeListener(s, true)
 			}
-			pkt := &rtp.Packet{Header: rtp.Header{Version: 2, SSRC: 2}, Payload: make([]byte, 1200)}
+			pkt := &rtp.Packet{Version: 2, SSRC: 2, Payload: make([]byte, 1200)}
 			b.ReportAllocs()
 			for b.Loop() {
 				pub.relayPacket(pkt, "high")

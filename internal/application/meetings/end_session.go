@@ -42,18 +42,14 @@ func (h endSessionHandler) Handle(ctx context.Context, in EndSessionCmd) (EndSes
 		return EndSessionResult{}, err
 	}
 	if managed {
-		err = h.c.withSession(ctx, in.AppID, sid, func(ctx context.Context, ss meeting.Session) error {
-			cleaned, err := h.c.Store.IsSessionCleaned(ctx, ss.ID)
-			if err != nil || cleaned {
-				return err
-			}
-			if h.c.Media == nil || h.c.Media.Close(ctx, ss.ID) != nil {
-				return meeting.ErrMediaUnavailable
-			}
-			return h.c.Store.MarkSessionCleaned(ctx, ss.ID)
-		})
+		job, pending, err := h.c.Store.LeaseSessionCleanup(ctx, sid)
 		if err != nil {
 			return EndSessionResult{}, err
+		}
+		if pending {
+			if err := h.c.closeRoom(ctx, job); err != nil {
+				return EndSessionResult{}, err
+			}
 		}
 	}
 	return EndSessionResult{Ended: true}, nil

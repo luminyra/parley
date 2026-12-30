@@ -82,6 +82,8 @@ func TestControlErrorsHideValues(t *testing.T) {
 		{"DATABASE_URL", "postgres://user:private@host:bad", "invalid database configuration"},
 		{"RTC_ADMIN_URL", "http://user:private@host", "private RTC URL"},
 		{"RTC_KEY", "private-value", "PARLEY_RTC_KEY"},
+		{"RTC_NODE_KEYS", "default=private-value", "PARLEY_RTC_NODE_KEYS"},
+		{"RTC_ADMIN_URL", "http://203.0.113.7:7881", "PARLEY_RTC_ALLOW_PUBLIC_HTTP"},
 	} {
 		t.Run(tt.key, func(t *testing.T) {
 			t.Setenv("PARLEY_"+tt.key, tt.value)

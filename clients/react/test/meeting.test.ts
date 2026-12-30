@@ -9,10 +9,10 @@ class Socket {
   static OPEN = 1
   readyState = Socket.OPEN
   onopen?: () => void
-  onclose?: () => void
+  onclose?: (event?: { code: number }) => void
   onmessage?: (m: { data: string }) => void
   offers: string[] = []
-  messages: { type: string; id?: string; track?: string; layer?: string; sdp?: string; layerSwitch?: boolean; request?: number }[] = []
+  messages: { type: string; id?: string; track?: string; layer?: string; sdp?: string; layerSwitch?: boolean; request?: number; token?: string; resumable?: boolean; pipes?: string[] }[] = []
   lastOfferID = ''
   answer = true
   answerSwitch = false
@@ -26,7 +26,8 @@ class Socket {
       if (this.answer) queueMicrotask(() => this.receive({ type: 'answer', id: m.id, sdp: 'answer', layerSwitch: this.answerSwitch }))
     }
   }
-  close() { this.readyState = 3 }
+  closed?: number
+  close(code?: number) { this.readyState = 3; this.closed = code }
   receive(m: object) { this.onmessage?.({ data: JSON.stringify(m) }) }
   joined(identity = 'self', videoLayers = false, layerSwitch = false) { this.receive({ type: 'joined', identity, videoLayers, layerSwitch, sid: identity + '-session' }) }
 }
@@ -596,4 +597,139 @@ test.each(['camera', 'screen', 'no-vp8', 'no-rid-sdp', 'rejected-encodings', 'le
   expect(create).toHaveBeenCalledTimes(fallback ? 2 : 1); expect(release).toHaveBeenCalledTimes(fallback ? 1 : 0)
   expect(ws.messages.filter(m => m.type === 'publish').map(m => m.sdp)).toEqual([layered ? 'a=simulcast:send low;high\r\n' : 'single'])
   await call!.setSource(source, false); expect(track.stop).toHaveBeenCalledOnce()
+})
+
+const resumable = { type: 'joined', identity: 'self', sid: 'self-session', videoLayers: true, layerSwitch: true, receptionReports: true, resume: 'secret', resumeMs: 20000 }
+async function joinResumable(options: Partial<MeetingOptions> = {}) {
+  const promise = joinMeeting({ ticket, ...options })
+  await vi.advanceTimersByTimeAsync(0)
+  const ws = sockets[0]!
+  expect(ws.messages[0]).toEqual({ type: 'join', token: 'test', resumable: true })
+  ws.receive(resumable); call = await promise
+  return ws
+}
+async function breakSocket(ws: Socket, code = 1006) {
+  ws.readyState = 3; ws.onclose?.({ code })
+  await vi.advanceTimersByTimeAsync(0)
+}
+
+test('a broken socket resumes on a new one without a ticket, keeping media and selections', async () => {
+  const refreshTicket = vi.fn(async () => ticket), onState = vi.fn(), onDiagnostic = vi.fn(), onTrack = vi.fn(), onParticipants = vi.fn()
+  const ws = await joinResumable({ refreshTicket, onState, onDiagnostic, onTrack, onParticipants })
+  ws.receive({ type: 'state', participants: people(2) })
+  await vi.advanceTimersByTimeAsync(0)
+  const held = ws.messages.filter(m => m.type === 'subscribe').map(m => m.id!)
+  expect(held).toHaveLength(2)
+  onParticipants.mockClear(); onState.mockClear()
+
+  await breakSocket(ws)
+  const next = sockets[1]!
+  expect(next.messages).toEqual([{ type: 'resume', token: 'secret', pipes: held }])
+  expect(onState.mock.calls).toEqual([['reconnecting']])
+  // Changes made while away wait for the new socket.
+  call!.setSubscription('t1', false)
+  expect(next.messages).toHaveLength(1)
+  next.receive({ type: 'resumed', pipes: held })
+  next.receive({ type: 'state', participants: people(3) })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(next.messages.slice(1).map(m => [m.type, m.id === held[1], m.track])).toEqual([['drop', true, undefined], ['subscribe', false, 't2']])
+  expect(peers).toHaveLength(3)
+  expect(onParticipants.mock.calls.some(([list]) => list.length === 0)).toBe(false)
+  expect(onState).toHaveBeenLastCalledWith('connected')
+  expect(onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'reconnected', resumed: true }))
+  expect(refreshTicket).not.toHaveBeenCalled()
+
+  // The token works again, and keepalives go on.
+  await vi.advanceTimersByTimeAsync(20000)
+  expect(next.messages.at(-1)!.type).toBe('ping')
+  await breakSocket(next)
+  expect(sockets[2]!.messages[0]).toMatchObject({ type: 'resume', token: 'secret' })
+})
+
+test('offers without an answer are sent again, and lost connections are renewed', async () => {
+  const ws = await joinResumable()
+  ws.receive({ type: 'state', participants: people(1) })
+  await vi.advanceTimersByTimeAsync(0)
+  const lost = ws.lastOfferID
+  ws.answer = false
+  ws.receive({ type: 'state', participants: people(2) })
+  await vi.advanceTimersByTimeAsync(0)
+  const open = ws.messages.at(-1)!
+  expect(open).toMatchObject({ type: 'subscribe', track: 't1' })
+  await breakSocket(ws)
+  const next = sockets[1]!
+  expect(next.messages[0]!.pipes).toEqual([lost])
+  next.receive({ type: 'resumed', pipes: [] })
+  next.receive({ type: 'state', participants: people(2) })
+  expect(next.messages.slice(1)).toEqual([open])
+  await vi.advanceTimersByTimeAsync(500)
+  expect(next.messages.slice(2)).toMatchObject([{ type: 'subscribe', track: 't0' }])
+  expect(next.messages.at(-1)!.id).not.toBe(lost)
+})
+
+test('a layer switch in flight is requested again', async () => {
+  const roster = people(1); roster[0]!.tracks[0]!.layers = ['low', 'high']
+  const promise = joinMeeting({ ticket }), ws = sockets[0]!
+  ws.answerSwitch = true; ws.receive(resumable); call = await promise
+  ws.receive({ type: 'state', participants: roster })
+  await vi.advanceTimersByTimeAsync(0)
+  call!.setVideoLayer('t0', 'low')
+  const asked = ws.messages.at(-1)!
+  expect(asked).toMatchObject({ type: 'set-layer', layer: 'low' })
+  await breakSocket(ws)
+  const next = sockets[1]!
+  next.receive({ type: 'resumed', pipes: [asked.id] })
+  expect(next.messages.at(-1)).toMatchObject({ type: 'set-layer', layer: 'low', id: asked.id, request: asked.request! + 1 })
+  next.receive({ type: 'layer-changed', id: asked.id, layer: 'low', request: asked.request! + 1 })
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(call!.getVideoLayer('t0')).toBe('low')
+  expect(next.messages.some(m => m.type === 'subscribe')).toBe(false)
+})
+
+test('keeps trying while the network is down, then joins with a new ticket', async () => {
+  const refreshTicket = vi.fn(async () => ticket)
+  const ws = await joinResumable({ refreshTicket })
+  await breakSocket(ws)
+  for (let i = 1; refreshTicket.mock.calls.length === 0 && i < 40; i++) {
+    const socket = sockets.at(-1)!
+    // Every other attempt hangs instead of failing.
+    if (i % 2) { socket.readyState = 3; socket.onclose?.({ code: 1006 }); await vi.advanceTimersByTimeAsync(2000) }
+    else { await vi.advanceTimersByTimeAsync(6000); expect(socket.closed).toBe(4000) }
+  }
+  expect(refreshTicket).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sockets.length).toBeGreaterThan(4)
+  expect(sockets.at(-1)!.messages[0]).toMatchObject({ type: 'join' })
+})
+
+test.each([
+  ['the node goes away', (ws: Socket) => breakSocket(ws, 1001), 1],
+  ['the node ends the connection', (ws: Socket) => breakSocket(ws, 1000), 1],
+  ['the node no longer knows the call', async (ws: Socket) => {
+    await breakSocket(ws); sockets[1]!.receive({ type: 'leave', reason: 'expired' })
+  }, 2],
+] as const)('joins with a new ticket at once when %s', async (_, end, opened) => {
+  const refreshTicket = vi.fn(async () => ticket)
+  const ws = await joinResumable({ refreshTicket })
+  await end(ws)
+  await vi.advanceTimersByTimeAsync(400)
+  expect(refreshTicket).toHaveBeenCalledOnce()
+  expect(sockets).toHaveLength(opened + 1)
+  expect(sockets.at(-1)!.messages[0]).toMatchObject({ type: 'join' })
+})
+
+test('leaving or being removed while away ends the call', async () => {
+  const onState = vi.fn(), refreshTicket = vi.fn(async () => ticket)
+  await breakSocket(await joinResumable({ onState, refreshTicket }))
+  sockets[1]!.receive({ type: 'leave', reason: 'removed' })
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(onState).toHaveBeenLastCalledWith('removed')
+  expect(sockets).toHaveLength(2)
+  sockets.length = 0
+  await breakSocket(await joinResumable({ onState, refreshTicket }))
+  call!.close()
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(onState).toHaveBeenLastCalledWith('closed')
+  expect(sockets).toHaveLength(2)
+  expect(refreshTicket).not.toHaveBeenCalled()
 })

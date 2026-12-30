@@ -78,7 +78,12 @@ const status = (page: Page) => page.getByTestId('parley-status')
 let browser: Browser
 test.beforeAll(async () => {
   // 用本机 Chrome：Playwright 默认的 headless shell 不支持授权后的 getUserMedia。
-  browser = await chromium.launch({ channel: 'chrome', args: [FAKE_MIC] })
+  // 装在别处时用 PARLEY_TEST_CHROME 指定，与仓库的媒体测试相同。
+  const executablePath = process.env.PARLEY_TEST_CHROME
+  browser = await chromium.launch({
+    ...(executablePath ? { executablePath } : { channel: 'chrome' }),
+    args: [FAKE_MIC],
+  })
 })
 test.afterAll(() => browser.close())
 

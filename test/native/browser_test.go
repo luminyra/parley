@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/luminyra/parley/internal/media"
 	"github.com/luminyra/parley/internal/media/native"
 	"github.com/luminyra/parley/internal/rtc"
 	"github.com/pion/turn/v5"
@@ -31,6 +32,28 @@ var probe []byte
 // Let Chromium route UDP to the local TURN listener instead of making an
 // allocation from every interface (e.g. VPNs). Host UDP stays available.
 const localChromeICE = "--webrtc-ip-handling-policy=default_public_and_private_interfaces"
+
+// chromeProfile is a directory for a browser that is killed at the end. Its
+// child processes still write there for a moment, which fails t.TempDir.
+func chromeProfile(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "parley-chrome-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// They can also create it again, so it has to stay away for a while.
+		for gone := 0; gone < 5; time.Sleep(100 * time.Millisecond) {
+			if _, err := os.Stat(dir); os.IsNotExist(err) {
+				gone++
+				continue
+			}
+			gone = 0
+			_ = os.RemoveAll(dir)
+		}
+	})
+	return dir
+}
 
 func relay(t *testing.T) map[string]any {
 	t.Helper()
@@ -230,7 +253,7 @@ func TestBrowserAudio(t *testing.T) {
 				})
 			}
 			for _, path := range paths {
-				args := []string{"--headless", "--disable-audio-output", "--use-fake-device-for-media-stream", "--no-first-run", "--disable-background-networking", "--disable-sync", "--disable-extensions", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--user-data-dir=" + t.TempDir(), web.URL + path}
+				args := []string{"--headless", "--disable-audio-output", "--use-fake-device-for-media-stream", "--no-first-run", "--disable-background-networking", "--disable-sync", "--disable-extensions", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--user-data-dir=" + chromeProfile(t), web.URL + path}
 				if mode == "relay" {
 					args = append([]string{localChromeICE}, args...)
 				}
@@ -251,7 +274,7 @@ func TestBrowserAudio(t *testing.T) {
 					t.Fatal("browser test timed out")
 				}
 			}
-			snap, e := client.Snapshot(t.Context(), sid)
+			snap, e := client.Snapshot(t.Context(), media.Room{SessionID: sid})
 			if e != nil || len(snap.Connections) != 2 {
 				t.Fatal("wrong native roster", e)
 			}
@@ -285,7 +308,7 @@ func TestBrowserAudio(t *testing.T) {
 			}
 			sidFor := func(id string) string {
 				t.Helper()
-				ss, err := client.Snapshot(t.Context(), sid)
+				ss, err := client.Snapshot(t.Context(), media.Room{SessionID: sid})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -387,7 +410,7 @@ func TestBrowserAudio(t *testing.T) {
 
 			post(base+"/end", key, nil, 200)
 			for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); {
-				snap, e = client.Snapshot(t.Context(), sid)
+				snap, e = client.Snapshot(t.Context(), media.Room{SessionID: sid})
 				if e != nil || !snap.Exists {
 					break
 				}

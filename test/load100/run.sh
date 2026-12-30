@@ -18,7 +18,7 @@ pg=$(docker run -d --network "$net" --network-alias db --cpus .5 --memory 512m -
 # Shared network namespace permits a loopback signal/media URL with no published ports.
 mkdir "$work/stats"
 rtc=$(docker run -d -v "$work/stats:/bench-stats" --network "$net" --cpus 2 --memory 1536m --ulimit nofile=65536:65536 -e PARLEY_RTC_KEY="$sec" -v "$work/rtc:/rtc:ro" alpine:3.23 /rtc);boxes+=("$rtc")
-docker exec -d "$rtc" sh -c 'while :; do cat /sys/fs/cgroup/cpu.stat >/bench-stats/tmp && mv /bench-stats/tmp /bench-stats/cpu; sleep .5; done'
+docker exec -d "$rtc" sh -c 'while :; do cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/memory.stat >/bench-stats/tmp && mv /bench-stats/tmp /bench-stats/node; sleep .5; done'
 for i in $(seq 1 40);do docker exec "$pg" pg_isready -q -h 127.0.0.1 && docker exec "$rtc" wget -qO /dev/null http://127.0.0.1:7880/ && break;sleep .5;done
 envfile="$work/test.env";umask 077;printf '%s\n' "PARLEY_DATABASE_URL=postgres://postgres:$pw@db:5432/postgres?sslmode=disable" "PARLEY_RTC_KEY=$sec" "PARLEY_RTC_ADMIN_URL=http://127.0.0.1:7881" >"$envfile"; args=(--network "container:$rtc" --env-file "$envfile" --cpus .5 --memory 256m -v "$work/parley:/parley:ro")
 docker run --rm "${args[@]}" alpine:3.23 /parley migrate; key=$(docker run --rm "${args[@]}" alpine:3.23 /parley app-create loadtest); back=$(docker run -d "${args[@]}" alpine:3.23 /parley serve);boxes+=("$back")

@@ -11,7 +11,7 @@
 | `POST /v1/backend/meetings` | 发送 `requestId`、`ownerId`、`title`、`capacity`、`mediaKind`。显式设置 `mediaKind` 为 `audio` 或 `video` 启用受管模式，省略则创建访客会议。返回 `sessionId`、`meetingId`、`ownerId`、`title`、`capacity`、`mediaKind` 和 `closed` 等字段。 |
 | `GET /v1/backend/meetings/by-request?requestId=…` | 用同一应用的请求号找回场次，包含已关闭的场次。只有 Parley 返回 `404 PARLEY_NOT_FOUND` 才能确认该请求号没有绑定。 |
 
-将不可变业务房间 ID 用作 `requestId`。重复创建时，所有者、标题、容量和媒体类型均未变则返回原场次，参数冲突返回 `409 PARLEY_CONFLICT`。响应丢失可以用相同请求重试。已关闭的房间仍返回原绑定，另开一场应使用新的请求号。接入方保存 Parley 服务端点和 `sessionId`，后续会控使用同一实例。媒体房间按场次隔离，成员身份使用业务 `userId`。
+将不可变业务房间 ID 用作 `requestId`。重复创建时，所有者、标题、容量和媒体类型均未变则返回原场次，参数冲突返回 `409 PARLEY_CONFLICT`。响应丢失可以用相同请求重试。已关闭的房间仍返回原绑定，另开一场应使用新的请求号。建房时按 `capacity` 在一个媒体节点上预留席位。没有节点能容纳时返回 `503 PARLEY_NO_CAPACITY`，此时没有创建场次，可稍后用同一请求号重试。接入方保存 Parley 服务端点和 `sessionId`，后续会控使用同一实例。媒体房间按场次隔离，成员身份使用业务 `userId`。
 
 ## 成员、在线状态和会控
 

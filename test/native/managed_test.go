@@ -112,7 +112,7 @@ func runMeetingProbe(t *testing.T, chrome, path string, ice map[string]any, prob
 		json.NewEncoder(w).Encode(tkt)
 	})
 	mux.HandleFunc("GET /sources", func(w http.ResponseWriter, r *http.Request) {
-		snap, err := client.Snapshot(r.Context(), sid)
+		snap, err := client.Snapshot(r.Context(), media.Room{SessionID: sid})
 		if err != nil {
 			http.Error(w, "snapshot unavailable", http.StatusServiceUnavailable)
 			return
@@ -133,7 +133,7 @@ func runMeetingProbe(t *testing.T, chrome, path string, ice map[string]any, prob
 			}
 		}
 	})
-	cmd := exec.CommandContext(t.Context(), chrome, localChromeICE, "--headless", "--disable-audio-output", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--user-data-dir="+t.TempDir(), web.URL+"/probe")
+	cmd := exec.CommandContext(t.Context(), chrome, localChromeICE, "--headless", "--disable-audio-output", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--user-data-dir="+chromeProfile(t), web.URL+"/probe")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -127,6 +127,23 @@ func localNode(t *testing.T) (*native.Client, string) {
 	return client, url
 }
 
+// joins reports whether the node accepts a managed ticket.
+func (f *fixture) joins(token string) bool {
+	f.t.Helper()
+	addr := strings.TrimSuffix(f.ws, rtc.SignalPath)
+	ws, err := websocket.Dial(addr+rtc.ManagedSignalPath, "", "http"+strings.TrimPrefix(addr, "ws"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { ws.Close() })
+	_ = ws.SetDeadline(time.Now().Add(3 * time.Second))
+	if err := websocket.JSON.Send(ws, map[string]string{"type": "join", "token": token}); err != nil {
+		f.t.Fatal(err)
+	}
+	var joined struct{ Type string }
+	return websocket.JSON.Receive(ws, &joined) == nil && joined.Type == "joined"
+}
+
 type voicePeer struct {
 	*websocket.Conn
 	pc *webrtc.PeerConnection
@@ -201,7 +218,7 @@ func (f *fixture) connectedGuest() media.Connection {
 	f.t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		snap, err := f.s.Media.Snapshot(f.t.Context(), f.sid)
+		snap, err := f.s.Media.Snapshot(f.t.Context(), media.Room{SessionID: f.sid})
 		if err != nil {
 			f.t.Fatal(err)
 		}
@@ -241,7 +258,7 @@ func TestLiveModeration(t *testing.T) {
 	f.tick()
 	roster(true)
 	// Simulate a missed permission change on the SFU; repair must not need another HTTP command.
-	if _, err := f.s.Media.SetGuestMuted(ctx, f.sid, "g-"+id, false); err != nil {
+	if _, err := f.s.Media.Mute(ctx, media.Room{SessionID: f.sid}, "g-"+id, false); err != nil {
 		t.Fatal(err)
 	}
 	f.tick()
@@ -280,10 +297,10 @@ func TestLiveModeration(t *testing.T) {
 
 type down struct{ meeting.Media }
 
-func (down) Snapshot(context.Context, string) (media.Snapshot, error) {
+func (down) Snapshot(context.Context, media.Room) (media.Snapshot, error) {
 	return media.Snapshot{}, errors.New("offline")
 }
-func (down) Remove(context.Context, string, string) (time.Duration, error) {
+func (down) Remove(context.Context, media.Room, string, int64) (time.Duration, error) {
 	return 0, errors.New("offline")
 }
 func TestReclaimAndRetry(t *testing.T) {
@@ -352,7 +369,7 @@ func TestConfirmedMissingRoom(t *testing.T) {
 	f.exec(`UPDATE parley_sessions SET missing_since=now()-interval '5 minutes' WHERE id=$1`, f.sid)
 	f.tick()
 	f.post(f.base+"/host-ticket", f.key, "", 200)
-	if e := f.s.Media.Close(t.Context(), f.sid); e != nil {
+	if e := f.s.Media.Close(t.Context(), media.Room{SessionID: f.sid}); e != nil {
 		t.Fatal(e)
 	}
 	f.tick()

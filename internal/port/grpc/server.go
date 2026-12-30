@@ -38,6 +38,7 @@ var grpcCodes = map[*meeting.Error]codes.Code{
 	meeting.ErrQuotaExceeded:        codes.ResourceExhausted,
 	meeting.ErrForbidden:            codes.PermissionDenied,
 	meeting.ErrUnauthenticated:      codes.Unauthenticated,
+	meeting.ErrNoCapacity:           codes.ResourceExhausted,
 	meeting.ErrMediaUnavailable:     codes.Unavailable,
 	meeting.ErrIdentityUnavailable:  codes.Unavailable,
 	meeting.ErrDirectoryUnavailable: codes.Unavailable,

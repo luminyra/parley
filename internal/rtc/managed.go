@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/luminyra/parley/internal/media"
+	"github.com/luminyra/parley/internal/media/native"
 	"github.com/luminyra/seal"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
@@ -24,6 +25,7 @@ type managedGrant struct {
 type managedRoom struct {
 	id, policy string
 	capacity   int
+	epoch      int64
 	peers      map[string]*managedPeer
 	tickets    map[string][32]byte
 	tracks     map[string]*mediaPipe
@@ -34,7 +36,9 @@ type managedPeer struct {
 	sid      string
 	joined   time.Time
 	room     *managedRoom
-	ws       *signalConn
+	ws       atomic.Pointer[signalConn]
+	resume   [32]byte          // key in Node.resumes, for clients that can resume
+	next     chan *managedLink // their next socket; nil for other clients
 	pipes    map[string]*mediaPipe
 	retiring map[*mediaPipe]struct{} // removed from routing, still draining I/O
 	offers   int                     // guarded by Node.mu
@@ -104,10 +108,30 @@ func (n *Node) issueManaged(j media.Join) (media.Ticket, bool) {
 		return media.Ticket{}, false
 	}
 	r := n.v2Rooms[j.SessionID]
+	for r != nil && j.Epoch != 0 && r.epoch != 0 && j.Epoch != r.epoch {
+		if j.Epoch < r.epoch {
+			return media.Ticket{}, false
+		}
+		// The room left this node and came back. What is left of the earlier
+		// assignment is not part of it.
+		var c retirement
+		n.dropManagedLocked(r, &c)
+		n.mu.Unlock()
+		c.finish(n, "")
+		n.mu.Lock()
+		if n.lifetime.Err() != nil {
+			return media.Ticket{}, false
+		}
+		r = n.v2Rooms[j.SessionID]
+	}
 	if r == nil {
+		if n.draining {
+			return media.Ticket{}, false
+		}
 		r = &managedRoom{id: j.SessionID, policy: j.Policy, capacity: j.Capacity, peers: make(map[string]*managedPeer), tickets: make(map[string][32]byte), tracks: make(map[string]*mediaPipe)}
 		n.v2Rooms[r.id] = r
 	}
+	r.epoch = max(r.epoch, j.Epoch)
 	if r.capacity != j.Capacity || r.policy != j.Policy {
 		return media.Ticket{}, false
 	}
@@ -148,6 +172,16 @@ func (n *Node) pruneManagedLocked(r *managedRoom) {
 	if len(r.tickets) == 0 && len(r.peers) == 0 && n.v2Rooms[r.id] == r {
 		delete(n.v2Rooms, r.id)
 	}
+}
+
+func (n *Node) dropManagedLocked(r *managedRoom, c *retirement) {
+	for id := range r.tickets {
+		n.cancelTicketLocked(r, id)
+	}
+	for _, p := range r.peers {
+		n.removeLocked(p, c)
+	}
+	n.pruneManagedLocked(r)
 }
 
 // All maps and routing decisions live under Node.mu. Closing WebRTC and socket
@@ -207,6 +241,7 @@ func (n *Node) removeLocked(p *managedPeer, c *retirement) {
 		return
 	}
 	delete(p.room.peers, p.grant.Identity)
+	delete(n.resumes, p.resume)
 	close(p.done)
 	c.sockets = append(c.sockets, p)
 	for _, t := range p.pipes {
@@ -226,9 +261,7 @@ func (c retirement) finish(n *Node, reason string) {
 		}
 		close(jobs)
 		for range min(16, len(c.pipes)) {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				for t := range jobs {
 					<-t.setupDone
 					if t.pc != nil {
@@ -245,20 +278,18 @@ func (c retirement) finish(n *Node, reason string) {
 						t.publisher.subs.Done()
 					}
 				}
-			}()
+			})
 		}
 	}
 	for _, p := range c.sockets {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			p.write.Lock()
 			defer p.write.Unlock()
 			if reason != "" {
-				_ = p.ws.send(wireMessage{Type: "leave", Reason: reason})
+				_ = p.ws.Load().send(wireMessage{Type: "leave", Reason: reason})
 			}
-			p.ws.close()
-		}()
+			p.ws.Load().close()
+		})
 	}
 	wg.Wait()
 	if len(c.pipes) != 0 {
@@ -282,7 +313,8 @@ func (c retirement) finish(n *Node, reason string) {
 		<-done
 	}
 }
-func (n *Node) managedCommandLocked(r *managedRoom, cmd, id string) media.Snapshot {
+func (n *Node) managedCommandLocked(r *managedRoom, cmd string, target native.Target) media.Snapshot {
+	id := target.Identity
 	out := media.Snapshot{Exists: true}
 	var c retirement
 	reason := "removed"
@@ -315,16 +347,17 @@ func (n *Node) managedCommandLocked(r *managedRoom, cmd, id string) media.Snapsh
 		}
 	case "close":
 		reason = "ended"
-		for id := range r.tickets {
+		if target.Moved {
+			reason = ""
+		}
+		n.dropManagedLocked(r, &c)
+	case "remove":
+		// A delayed removal must not reach a member who has rejoined since.
+		revoked := func(j media.Join) bool { return target.Generation == 0 || j.Generation <= target.Generation }
+		if h, ok := r.tickets[id]; ok && revoked(n.v2Tickets[h].join) {
 			n.cancelTicketLocked(r, id)
 		}
-		for _, p := range r.peers {
-			n.removeLocked(p, &c)
-		}
-		n.pruneManagedLocked(r)
-	case "remove":
-		n.cancelTicketLocked(r, id)
-		if p := r.peers[id]; p != nil {
+		if p := r.peers[id]; p != nil && revoked(p.grant) {
 			n.removeLocked(p, &c)
 		}
 		n.pruneManagedLocked(r)
@@ -375,13 +408,18 @@ func (n *Node) admit(ws *signalConn, token string) *managedPeer {
 			return nil
 		}
 	}
-	n.cancelTicketLocked(r, g.join.Identity)
 	old := r.peers[g.join.Identity]
+	if !n.seatLocked(ws, old != nil) {
+		n.mu.Unlock()
+		return nil // The ticket stays valid for another try.
+	}
+	n.cancelTicketLocked(r, g.join.Identity)
 	if old == nil && len(r.peers) >= r.capacity {
 		n.mu.Unlock()
 		return nil
 	}
-	p := &managedPeer{grant: g.join, sid: uuid.NewString(), ws: ws, room: r, pipes: make(map[string]*mediaPipe), outgoing: make(chan wireMessage, max(64, 4*r.capacity)), changed: make(chan struct{}, 1), done: make(chan struct{})}
+	p := &managedPeer{grant: g.join, sid: uuid.NewString(), room: r, pipes: make(map[string]*mediaPipe), outgoing: make(chan wireMessage, max(64, 4*r.capacity)), changed: make(chan struct{}, 1), done: make(chan struct{})}
+	p.ws.Store(ws)
 	var c retirement
 	if old != nil {
 		n.removeLocked(old, &c)

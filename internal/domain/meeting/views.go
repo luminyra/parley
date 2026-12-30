@@ -53,7 +53,7 @@ type RoomRecord struct {
 	Capacity int        `json:"capacity"`
 	Kind     string     `json:"kind"`
 	Status   string     `json:"status"`
-	RTCNode string `json:"rtcNode"`
+	RTCNode  string     `json:"rtcNode"`
 }
 
 // AdminSessionFilter selects sessions for operator history queries.
@@ -118,3 +118,25 @@ type ReconcileJob struct {
 	SessionID string
 	TargetID  string
 }
+
+// CleanupJob is one claimed attempt to close an ended or moved room on a node. Lease
+// identifies the claim, so an attempt overtaken by a later one cannot finish it.
+type CleanupJob struct {
+	SessionID string
+	Node      string
+	Epoch     int64
+	Managed   bool
+	Moved     bool // the session goes on, on another node
+	Lease     time.Time
+}
+
+// WorkKind names a kind of background work that is divided by RTC node.
+type WorkKind int
+
+const (
+	WorkRoomChecks WorkKind = iota
+	WorkGuestControls
+	WorkMemberControls
+	WorkCleanup
+	WorkMovedRooms
+)

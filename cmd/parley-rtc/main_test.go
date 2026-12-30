@@ -11,13 +11,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/luminyra/parley/internal/media"
+	"github.com/luminyra/parley/internal/media/native"
 	"github.com/luminyra/parley/internal/rtc"
 	"golang.org/x/net/websocket"
 )
 
 func configureRTC(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"PUBLIC_URL", "UDP_PORT", "UDP_MIN", "UDP_MAX", "ADVERTISE_IP", "BROWSER_ORIGINS", "ADMISSION_URL", "ADMISSION_KEY"} {
+	for _, key := range []string{"PUBLIC_URL", "UDP_PORT", "UDP_MIN", "UDP_MAX", "ADVERTISE_IP", "BROWSER_ORIGINS", "ADMISSION_URL", "ADMISSION_KEY", "TRUSTED_PROXIES", "DRAIN_WAIT"} {
 		t.Setenv("PARLEY_RTC_"+key, "")
 	}
 	t.Setenv("PARLEY_RTC_KEY", strings.Repeat("k", 32))
@@ -89,6 +92,71 @@ func TestRTCReadyAndShutdown(t *testing.T) {
 		if err := websocket.Message.Receive(client, &frame); !errors.Is(err, io.EOF) {
 			t.Fatalf("v%d socket still open after shutdown: %v", i+1, err)
 		}
+	}
+}
+
+func TestRTCDrainsBeforeItStops(t *testing.T) {
+	configureRTC(t)
+	t.Setenv("PARLEY_RTC_DRAIN_WAIT", "1m")
+	var addrs [2]string
+	for i, name := range []string{"PARLEY_RTC_LISTEN", "PARLEY_RTC_ADMIN_LISTEN"} {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		addrs[i] = l.Addr().String()
+		t.Setenv(name, addrs[i])
+		l.Close()
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- run(ctx) }()
+	node, err := native.New("http://"+addrs[1], strings.Repeat("k", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func(what string, ok func(media.NodeStatus) bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			if s, err := node.Status(t.Context(), "default"); err == nil && ok(s) {
+				return
+			} else if time.Now().After(deadline) {
+				t.Fatalf("%s: %+v %v", what, s, err)
+			}
+		}
+	}
+	status("not started", func(media.NodeStatus) bool { return true })
+	join := media.Join{SessionID: uuid.NewString(), Capacity: 2, Identity: "a", Role: "member", Policy: media.PolicyAudio, Generation: 1}
+	ticket, err := node.Issue(t.Context(), join)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := websocket.Dial("ws://"+addrs[0]+rtc.ManagedSignalPath, "", "http://127.0.0.1:7880")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if err := websocket.JSON.Send(client, map[string]string{"type": "join", "token": ticket.Token}); err != nil {
+		t.Fatal(err)
+	}
+	status("not joined", func(s media.NodeStatus) bool { return s.Peers == 1 })
+	stop()
+	status("not draining", func(s media.NodeStatus) bool { return s.Draining && s.Rooms == 1 })
+	select {
+	case err := <-done:
+		t.Fatalf("stopped with a room in use: %v", err)
+	case <-time.After(700 * time.Millisecond):
+	}
+	client.Close()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still running after the last room emptied")
 	}
 }
 

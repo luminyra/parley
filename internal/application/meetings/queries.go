@@ -13,7 +13,7 @@ import (
 // wrapped in writ.Query.
 type Queries struct {
 	Reader Reader
-	Media  MediaClient
+	Media  Media
 }
 
 // AuthenticateBackend validates a tenant Authorization header list and resolves
@@ -112,18 +112,18 @@ func (q Queries) AdminPresence(ctx context.Context, appID, sessionID string) (me
 	if !meeting.ValidUUID(sessionID) {
 		return meeting.AdminPresenceSnapshot{}, meeting.ErrInvalidArgument
 	}
-	closed, err := q.Reader.SessionClosed(ctx, appID, sessionID)
+	ss, err := q.Reader.SessionByID(ctx, appID, sessionID)
 	if err != nil {
 		return meeting.AdminPresenceSnapshot{}, err
 	}
-	if closed {
+	if ss.Closed {
 		return meeting.AdminPresenceSnapshot{}, meeting.ErrSessionEnded
 	}
 	if q.Media == nil {
 		return meeting.AdminPresenceSnapshot{}, meeting.ErrMediaUnavailable
 	}
 	at := time.Now().UTC()
-	snap, err := q.Media.Snapshot(ctx, sessionID)
+	snap, err := q.Media.Snapshot(ctx, mediaRoom(ss))
 	if err != nil {
 		return meeting.AdminPresenceSnapshot{}, meeting.ErrMediaUnavailable
 	}

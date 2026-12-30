@@ -37,10 +37,8 @@ func (h createMeetingHandler) Handle(ctx context.Context, in CreateMeetingCmd) (
 	if err != nil {
 		return meeting.Session{}, err
 	}
-	if spec.MediaKind.IsManaged() {
-		if _, ok := h.c.memberMedia(); !ok {
-			return meeting.Session{}, meeting.ErrMediaUnavailable
-		}
+	if spec.MediaKind.IsManaged() && h.c.Media == nil {
+		return meeting.Session{}, meeting.ErrMediaUnavailable
 	}
 	var out meeting.Session
 	err = h.c.Store.Tx(ctx, func(ctx context.Context) error {
@@ -66,7 +64,11 @@ func (h createMeetingHandler) Handle(ctx context.Context, in CreateMeetingCmd) (
 		if openCount >= limit {
 			return meeting.ErrQuotaExceeded
 		}
-		out, err = h.c.Store.InsertSession(ctx, in.AppID, spec)
+		node, err := h.c.Store.PlaceRoom(ctx, h.c.nodes(), spec.Capacity, nil)
+		if err != nil {
+			return err
+		}
+		out, err = h.c.Store.InsertSession(ctx, in.AppID, spec, node)
 		return err
 	})
 	return out, err

@@ -32,7 +32,7 @@ func httpStatus(err *meeting.Error) int {
 		return http.StatusGone
 	case meeting.ErrQuotaExceeded:
 		return http.StatusTooManyRequests
-	case meeting.ErrMediaUnavailable, meeting.ErrIdentityUnavailable, meeting.ErrDirectoryUnavailable:
+	case meeting.ErrNoCapacity, meeting.ErrMediaUnavailable, meeting.ErrIdentityUnavailable, meeting.ErrDirectoryUnavailable:
 		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
@@ -51,8 +51,7 @@ func serve(f endpoint) http.HandlerFunc {
 		if err != nil {
 			status := http.StatusInternalServerError
 			code := "PARLEY_INTERNAL"
-			var domErr *meeting.Error
-			if errors.As(err, &domErr) {
+			if domErr, ok := errors.AsType[*meeting.Error](err); ok {
 				status = httpStatus(domErr)
 				code = domErr.Code
 			} else {

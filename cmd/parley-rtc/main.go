@@ -29,6 +29,7 @@ func run(ctx context.Context) error {
 	if e = n.SetManagedAdmission(cfg.AdmissionURL, cfg.AdmissionKey); e != nil {
 		return e
 	}
+	n.SetTrustedProxies(cfg.TrustedProxies)
 	app, err := srv.New(srv.Config{ShutdownTimeout: 5 * time.Second})
 	if err != nil {
 		return err
@@ -44,5 +45,18 @@ func run(ctx context.Context) error {
 		srv.Serve("public", srv.HTTP(cfg.Listen, public)),
 		srv.Serve("admin", srv.HTTP(cfg.AdminListen, admin)),
 	))
+	if cfg.DrainWait > 0 {
+		var stop context.CancelFunc
+		signaled := ctx
+		ctx, stop = context.WithCancel(context.WithoutCancel(ctx))
+		defer stop()
+		// A second signal ends the process at once.
+		context.AfterFunc(signaled, func() {
+			defer stop()
+			wait, cancel := context.WithTimeout(ctx, cfg.DrainWait)
+			defer cancel()
+			n.Drain(wait)
+		})
+	}
 	return app.Run(ctx)
 }

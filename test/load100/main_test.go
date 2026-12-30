@@ -3,9 +3,9 @@ package main
 import "testing"
 
 func TestSubscriptionLayout(t *testing.T) {
-	for client := 0; client < n; client++ {
+	for client := range n {
 		large, small := 0, 0
-		for publisher := 0; publisher < 11; publisher++ {
+		for publisher := range 11 {
 			if !wants(client, publisher) {
 				continue
 			}

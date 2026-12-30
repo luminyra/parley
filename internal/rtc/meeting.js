@@ -3,6 +3,8 @@
 export const meetingProtocol = 'parley-rtc.v2';
 const sources = new Set(['microphone', 'camera', 'screen']);
 const terminal = new Set(['closed', 'removed', 'ended', 'replaced', 'unauthorized', 'waiting']);
+// Close code for giving up on a socket while the call goes on.
+const abandoned = 4000;
 const aborted = () => new DOMException('Operation cancelled', 'AbortError');
 const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
 
@@ -69,7 +71,7 @@ function captureUntilCancelled(source, signal) {
 }
 
 function attempt(ticket, options, subscriptions) {
-  const ws = new WebSocket(signalURL(ticket));
+  const url = signalURL(ticket);
   const ready = deferred(), ended = deferred();
   const operations = new Map(), local = new Map(), remote = new Map();
   const audioQueue = new Map(), videoQueue = new Map(), backoff = new Map(), failed = new Set();
@@ -78,8 +80,11 @@ function attempt(ticket, options, subscriptions) {
   const {autoSubscribe, overrides, preferences} = subscriptions;
   const adaptive = new Map(), confirmed = new Map();
   let tracks = new Map(), self, complete = false, heartbeat, lastMessage = Date.now();
+  // A node that supports it lets a call whose socket broke continue on a new one.
+  // Until then nothing is sent: resumed() makes up for it.
+  let ws, online = false, resumption, outage, reopening;
   const timeout = setTimeout(() => finish('disconnected'), 15000);
-  const send = m => ws.send(JSON.stringify(m));
+  const send = m => { if (online) ws.send(JSON.stringify(m)) };
 
   const canAdapt = op => tracks.get(op.track)?.layered && !preferences.has(op.track);
 
@@ -151,7 +156,8 @@ function attempt(ticket, options, subscriptions) {
           }
           if (first && elapsedMs <= 30000 && (op.source === 'microphone' ? inbound?.totalSamplesReceived > inbound?.concealedSamples : inbound?.framesDecoded > 0)) {
             op.reported = true;
-            if (self.receptionReports && ws.readyState === WebSocket.OPEN) send({type:'first-media', id:op.id, first:{elapsedMs, path}});
+            if (self.receptionReports) op.report = {elapsedMs, path};
+            if (self.receptionReports && ws?.readyState === WebSocket.OPEN) send({type:'first-media', id:op.id, first:{elapsedMs, path}});
             options.onDiagnostic?.({type:'first-media', identity:op.identity, source:op.source, elapsedMs, path});
           }
           if (!op.abort.signal.aborted && !op.pendingLayer && canAdapt(op)) assessVideo(op, inbound, now);
@@ -168,7 +174,7 @@ function attempt(ticket, options, subscriptions) {
     (op.publishing ? local : remote).delete(op.publishing ? op.source : op.track);
     op.abort.abort();
     clearTimeout(op.timeout); clearTimeout(op.iceTimeout); clearTimeout(op.pendingLayer?.timer);
-    if (notify && op.sent && ws.readyState === WebSocket.OPEN) {
+    if (notify && op.sent && ws?.readyState === WebSocket.OPEN) {
       try { send({type:'drop', id:op.id}) } catch { /* Socket cleanup still releases local devices. */ }
     }
     stopTracks(op.stream);
@@ -179,10 +185,10 @@ function attempt(ticket, options, subscriptions) {
 
   function finish(reason) {
     if (complete) return;
-    complete = true; clearTimeout(timeout); clearInterval(heartbeat);
+    complete = true; clearTimeout(timeout); clearInterval(heartbeat); clearTimeout(reopening);
     audioQueue.clear(); videoQueue.clear(); tracks = new Map();
     for (const timer of backoff.values()) clearTimeout(timer);
-    backoff.clear(); failed.clear(); ws.close();
+    backoff.clear(); failed.clear(); ws?.close();
     for (const op of operations.values()) drop(op, false);
     options.onParticipants?.([]);
     ready.resolve(false); ended.resolve(reason);
@@ -280,7 +286,8 @@ function attempt(ticket, options, subscriptions) {
       const message = op.publishing ? {type:'publish', source:op.source} : {type:'subscribe', track:op.track};
       if (!op.publishing && kind === 'video' && self.layerSwitch) message.layerSwitch = true;
       if (op.layer) message.layer = op.layer; // The first default offer also works for legacy single-layer publications.
-      send({...message, id:op.id, sdp:pc.localDescription.sdp}); op.sent = true;
+      op.offer = {...message, id:op.id, sdp:pc.localDescription.sdp};
+      send(op.offer); op.sent = true;
       const {sdp,layer,layerSwitch} = await op.answer.promise;
       if (signal.aborted) throw aborted();
       if (!op.publishing) confirmed.set(op.track, layer === 'low' || layer === 'high' ? layer : op.layer || 'high');
@@ -342,8 +349,13 @@ function attempt(ticket, options, subscriptions) {
     if (op?.pendingLayer?.to === to) return;
     if (op && from && from !== to) options.onDiagnostic?.({type:'layer-switch', trackId:id, source:op.source, identity:op.identity, from, to, reason});
     if (!op?.established || !op.layerSwitch || op.request === 0xffffffff) { replaceSubscription(id, requireHigh); return }
+    requestLayer(op, to);
+  }
+  function requestLayer(op, to) {
+    const id = op.track;
     op.receivingDefaultLow = false;
     clearTimeout(op.pendingLayer?.timer);
+    if (!online) { op.pendingLayer = {to}; return }
     const request = op.request = (op.request || 0) + 1;
     // Give the node's four-second keyframe wait time to return its rejection.
     const timer = setTimeout(() => replaceSubscription(id, to === 'high'), 5000);
@@ -401,9 +413,62 @@ function attempt(ticket, options, subscriptions) {
     reconciling = false; drain();
   }
 
-  ws.onopen = () => { if (!complete) send({type:'join', token:ticket.token}) };
-  ws.onclose = ws.onerror = () => finish('disconnected');
-  ws.onmessage = event => {
+  function open(hello) {
+    const socket = ws = new WebSocket(url);
+    socket.onopen = () => { if (!complete && ws === socket) socket.send(JSON.stringify(hello())) };
+    socket.onclose = socket.onerror = event => { if (ws === socket) lost(event?.code) };
+    socket.onmessage = event => { if (ws === socket) receive(event) };
+  }
+  function beat() {
+    lastMessage = Date.now(); clearInterval(heartbeat);
+    heartbeat = setInterval(() => {
+      if (Date.now() - lastMessage > 75000) lost();
+      else if (ws?.readyState === WebSocket.OPEN) send({type:'ping'});
+    }, 20000);
+  }
+  function lost(code) {
+    if (complete) return;
+    // The node ended the connection itself, or goes away with all its calls.
+    if (!resumption || code === 1000 || code === 1001) { finish('disconnected'); return }
+    if (!outage) {
+      outage = {started:performance.now(), tries:0};
+      online = false; clearInterval(heartbeat);
+      for (const op of operations.values()) clearTimeout(op.pendingLayer?.timer);
+      options.onState?.('reconnecting');
+      if (complete) return;
+    }
+    const socket = ws; ws = undefined;
+    try { socket?.close(abandoned) } catch { /* It never opened. */ }
+    clearTimeout(reopening);
+    if (performance.now() - outage.started >= resumption.ms) { finish('disconnected'); return }
+    reopening = setTimeout(() => {
+      reopening = setTimeout(lost, 4000);
+      open(() => ({type:'resume', token:resumption.token, pipes:[...operations.values()].filter(op => op.answered).map(op => op.id)}));
+    }, outage.tries ? Math.min(2000, 200 * 2 ** outage.tries) : 0);
+    outage.tries++;
+  }
+  // Messages in flight were lost with the socket. Both sides dropped the media
+  // connections that the other one did not name.
+  function resumed(pipes) {
+    if (!outage || !Array.isArray(pipes)) throw Error('Unexpected resumption');
+    clearTimeout(reopening);
+    const {started} = outage, live = new Set(pipes);
+    outage = undefined; online = true; beat();
+    for (const id of live) if (!operations.has(id)) send({type:'drop', id});
+    for (const op of [...operations.values()]) {
+      if (op.answered) {
+        if (!live.has(op.id)) {
+          if (op.publishing) drop(op, false); else fail(op, false, Error('Media connection lost'), true);
+          continue;
+        }
+        if (op.report) send({type:'first-media', id:op.id, first:op.report});
+        if (op.pendingLayer) requestLayer(op, op.pendingLayer.to);
+      } else if (op.sent) send(op.offer);
+    }
+    options.onDiagnostic?.({type:'reconnected', elapsedMs:Math.round(performance.now() - started), resumed:true});
+    options.onState?.('connected');
+  }
+  const receive = event => {
     if (complete) return;
     try {
       const m = JSON.parse(event.data);
@@ -414,24 +479,24 @@ function attempt(ticket, options, subscriptions) {
           overrides.clear(); preferences.clear(); subscriptions.known.clear(); subscriptions.identity = m.identity;
         }
         self = {identity:m.identity, sid:m.sid, receptionReports:m.receptionReports === true, videoLayers:m.videoLayers === true, layerSwitch:m.videoLayers === true && m.layerSwitch === true}; clearTimeout(timeout);
-        heartbeat = setInterval(() => {
-          if (Date.now() - lastMessage > 75000) finish('disconnected');
-          else if (ws.readyState === WebSocket.OPEN) send({type:'ping'});
-        }, 20000);
+        if (typeof m.resume === 'string' && m.resume && m.resumeMs > 0) resumption = {token:m.resume, ms:m.resumeMs};
+        online = true; beat();
         ready.resolve(true); return;
       }
       if (!self) throw Error('Join rejected');
+      if (m.type === 'resumed') { resumed(m.pipes); return }
       if (m.type === 'state') { update(m.participants); return }
       if (m.type === 'pong') return;
       if (!['answer','drop','error','layer-changed','layer-rejected'].includes(m.type)) throw Error('Unexpected signaling message');
       const op = operations.get(m.id);
       if (!op) return; // Late response for a cancelled capture or vanished track.
       if (m.type === 'layer-changed' || m.type === 'layer-rejected') layerResponse(op, m);
-      else if (m.type === 'answer' && typeof m.sdp === 'string') op.answer.resolve(m);
+      else if (m.type === 'answer' && typeof m.sdp === 'string') { op.answered = true; op.answer.resolve(m) }
       else if (m.type === 'error') fail(op, false, Error(m.reason || 'Media rejected'), ['busy','transport_failed','connect_timeout'].includes(m.reason));
       else drop(op, false);
     } catch { finish('disconnected') }
   };
+  open(() => ({type:'join', token:ticket.token, resumable:true}));
   return {ready:ready.promise, ended:ended.promise, finish, setSource, get identity(){return self?.identity},
     actualLayer:id => confirmed.get(id),
     changeLayer(id) {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/luminyra/parley/internal/media"
+	"github.com/luminyra/parley/internal/media/native"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
@@ -74,7 +75,7 @@ func switchFrame(t *testing.T) []byte {
 	return b
 }
 func switchPkt(seq uint16, ts uint32, mark bool, desc byte, b []byte) *rtp.Packet {
-	return &rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: seq, Timestamp: ts, Marker: mark, SSRC: 31}, Payload: append([]byte{desc}, b...)}
+	return &rtp.Packet{Version: 2, SequenceNumber: seq, Timestamp: ts, Marker: mark, SSRC: 31, Payload: append([]byte{desc}, b...)}
 }
 func TestManagedSwitchRequestIsolation(t *testing.T) {
 	n, p, sub := switchFixture(t)
@@ -188,7 +189,7 @@ func TestManagedSwitchCommitsAfterFullWrite(t *testing.T) {
 			}
 			requireSwitchMessage(t, p, "layer-changed", "low", 1)
 			n.mu.Lock()
-			snap := n.managedCommandLocked(p.room, "snapshot", "")
+			snap := n.managedCommandLocked(p.room, "snapshot", native.Target{})
 			if got := snap.Connections[0].Subscriptions[0].Layer; got != "low" {
 				t.Fatalf("snapshot layer=%s", got)
 			}
@@ -224,7 +225,7 @@ func TestManagedSwitchConcurrentSnapshotAndCancel(t *testing.T) {
 	// A blocked transport neither pins the node lock nor prematurely changes
 	// its snapshot. A newer request on this subscription can follow the write.
 	n.mu.Lock()
-	snapshot := n.managedCommandLocked(p.room, "snapshot", "")
+	snapshot := n.managedCommandLocked(p.room, "snapshot", native.Target{})
 	if snapshot.Connections[0].Subscriptions[0].Layer != "high" {
 		close(resume)
 		t.Fatal("premature snapshot")

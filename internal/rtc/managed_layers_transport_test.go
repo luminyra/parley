@@ -123,7 +123,7 @@ func TestManagedLowOnlyTransport(t *testing.T) {
 		t.Helper()
 		i := layer - 1
 		seq[i]++
-		pkt := &rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: seq[i], Timestamp: uint32(seq[i]) * 3000, Marker: true}, Payload: payload}
+		pkt := &rtp.Packet{Version: 2, SequenceNumber: seq[i], Timestamp: uint32(seq[i]) * 3000, Marker: true, Payload: payload}
 		if payload == nil {
 			pkt.Marker, pkt.Padding, pkt.Header.PaddingSize = false, true, 37
 		}

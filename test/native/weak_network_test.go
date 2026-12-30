@@ -147,8 +147,7 @@ func (w *weakLink) writeLoop() {
 			w.metrics.Errors++
 			if w.metrics.Errors == 1 {
 				w.metrics.FirstWriteError = fmt.Sprintf("datagram=%d elapsed=%dms dst=%v bytes=%d/%d: %v", item.seq, time.Since(w.started).Milliseconds(), item.addr, n, len(item.body), err)
-				var errno syscall.Errno
-				if errors.As(err, &errno) {
+				if errno, ok := errors.AsType[syscall.Errno](err); ok {
 					w.metrics.FirstWriteError += fmt.Sprintf(" (errno=%d)", errno)
 				}
 			}

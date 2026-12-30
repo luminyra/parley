@@ -10,7 +10,6 @@ package meeting
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -26,7 +25,7 @@ import (
 )
 
 // Media is the meeting service's media boundary.
-type Media = meetings.MediaClient
+type Media = meetings.Media
 
 // Session and Guest re-export the core domain aggregates for callers inspecting
 // control-plane models.
@@ -40,25 +39,28 @@ type (
 type Service struct {
 	DB          *pgxpool.Pool
 	Media       Media
-	RTCNodes []string // candidates for new sessions only
-	MaxCapacity int // zero uses the default 100-seat limit
+	RTCNodes    []string // candidates for new and moved rooms
+	MaxCapacity int      // zero uses the default 100-seat limit
+	// RTCLostAfter is how long a node must fail every check before its rooms
+	// move to other nodes. Zero never moves a room.
+	RTCLostAfter time.Duration
+	// RTCNodeCapacity overrides the seats that rooms can reserve on each node.
+	// Zero uses the limit reported by the node.
+	RTCNodeCapacity int
 }
 
 func (s Service) store() *persistence.Store {
 	store := persistence.New(s.DB)
-	store.RTCNodes = s.RTCNodes
+	store.NodeCapacity = s.RTCNodeCapacity
 	return store
-}
-
-// RTCNode resolves the persisted assignment, including within a command transaction.
-func (s Service) RTCNode(ctx context.Context, sessionID string) (string, error) {
-	return s.store().RTCNode(ctx, sessionID)
 }
 
 func (s Service) commands(dir meetings.Directory) *meetings.Commands {
 	return &meetings.Commands{
 		Store:       s.store(),
 		Media:       s.Media,
+		Nodes:       s.RTCNodes,
+		LostAfter:   s.RTCLostAfter,
 		Directory:   dir,
 		MaxCapacity: s.MaxCapacity,
 	}
@@ -108,35 +110,19 @@ func (s Service) Reconcile(ctx context.Context) error {
 	return s.commands(nil).Reconcile(ctx)
 }
 
+// CheckNodes runs one pass of node checks, and moves the rooms of lost nodes.
+func (s Service) CheckNodes(ctx context.Context) error {
+	return s.commands(nil).CheckNodes(ctx)
+}
+
 // Worker runs the background reconciliation, control convergence, and room
 // cleanup loops until ctx is canceled.
 func (s Service) Worker(ctx context.Context) {
-	cmds := s.commands(nil)
 	var wg sync.WaitGroup
-	for _, task := range []struct {
-		name   string
-		period time.Duration
-		run    func(context.Context) error
-	}{
-		{"room checks", 2 * time.Second, cmds.RunRoomChecks},
-		{"guest controls", time.Second, cmds.RunGuestControls},
-		{"member controls", time.Second, cmds.RunMemberControls},
-		{"room cleanup", 5 * time.Second, cmds.Cleanup},
-	} {
-		wg.Go(func() {
-			timer := time.NewTicker(task.period)
-			defer timer.Stop()
-			for ctx.Err() == nil {
-				if err := task.run(ctx); err != nil && ctx.Err() == nil {
-					slog.Warn("media worker incomplete", "task", task.name, "error", err)
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-timer.C:
-				}
-			}
-		})
+	cmds := s.commands(nil)
+	for _, task := range cmds.NodeTasks() {
+		wg.Go(func() { task.Run(ctx) })
 	}
+	wg.Go(func() { cmds.WatchNodes(ctx) })
 	wg.Wait()
 }

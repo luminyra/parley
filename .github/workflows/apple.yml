@@ -1,0 +1,31 @@
+name: Apple
+
+# macOS runners cost several times as much as Linux ones, so this runs only
+# when the package changes.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - clients/apple/**
+      - Package.swift
+      - .github/workflows/apple.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild test -scheme ParleyVoice-Package -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+        working-directory: clients/apple

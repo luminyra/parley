@@ -12,21 +12,33 @@ import (
 	"github.com/luminyra/parley/internal/media"
 )
 
-// MediaClient is the outbound port to the RTC media node for invitation rooms
-// and room lifecycle operations.
-type MediaClient interface {
-	Issue(context.Context, media.Join) (media.Ticket, error)
-	Snapshot(context.Context, string) (media.Snapshot, error)
-	SetGuestMuted(ctx context.Context, sessionID, identity string, muted bool) (time.Duration, error)
-	Remove(ctx context.Context, sessionID, identity string) (time.Duration, error)
-	Close(ctx context.Context, sessionID string) error
+// Media is the outbound port to the RTC nodes. Nothing in it is specific to one
+// media server: a ticket is opaque, and is passed to the client as issued.
+//
+// Calls may be repeated. Remove and Mute return how long tickets issued before
+// the call can still be used, zero if the call revoked them.
+type Media interface {
+	Issue(ctx context.Context, join media.Join) (media.Ticket, error)
+	Snapshot(ctx context.Context, room media.Room) (media.Snapshot, error)
+	// Remove disconnects a participant. A positive generation spares connections
+	// and tickets of a later membership.
+	Remove(ctx context.Context, room media.Room, identity string, generation int64) (time.Duration, error)
+	// Mute sets a guest's microphone permission. For a managed member it only
+	// stops the current publication, and muted must be true.
+	Mute(ctx context.Context, room media.Room, identity string, muted bool) (time.Duration, error)
+	Close(ctx context.Context, room media.Room) error
+	// Leave closes a room that another node has taken over. Its participants are
+	// told to reconnect, not that the meeting is over.
+	Leave(ctx context.Context, room media.Room) error
+	// Status asks a node how it is. An error means that it did not answer.
+	Status(ctx context.Context, node string) (media.NodeStatus, error)
 }
 
-// MemberMediaClient is the optional capability implemented by media nodes that
-// support application-managed audio/video meetings.
-type MemberMediaClient interface {
-	RemoveMember(ctx context.Context, sessionID, identity string) (time.Duration, error)
-	MuteMicrophone(ctx context.Context, sessionID, identity string) error
+// NodeHealth is the optional capability of a media client that stops calling a
+// failing node. Ready returns nil if the node takes calls. It may probe a node
+// that is due for another try, so it can block like any media call.
+type NodeHealth interface {
+	Ready(ctx context.Context, node string) error
 }
 
 // Directory verifies Ward application users when operators link room identities.
@@ -35,7 +47,8 @@ type Directory interface {
 }
 
 // Store is the outbound persistence port for state-changing commands.
-// Methods join any transaction carried by ctx via Tx.
+// Methods join any transaction carried by ctx via Tx. Never call the media node
+// inside one: it holds a pooled connection, and usually the session lock.
 type Store interface {
 	// Tx executes fn within a database transaction propagated via ctx.
 	Tx(ctx context.Context, fn func(ctx context.Context) error) error
@@ -45,16 +58,28 @@ type Store interface {
 	LockApp(ctx context.Context, appID string) (maxOpen int, err error)
 	FindSessionByRequest(ctx context.Context, appID, requestID string) (meeting.Session, bool, error)
 	CountOpenSessions(ctx context.Context, appID string) (int, error)
-	InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec) (meeting.Session, error)
+	InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec, node string) (meeting.Session, error)
 	LockSession(ctx context.Context, appID, sessionID string) (meeting.Session, error)
 	MarkSessionMediaStarted(ctx context.Context, sessionID string) error
 	MarkSessionEnded(ctx context.Context, sessionID string) error
-	IsSessionCleaned(ctx context.Context, sessionID string) (bool, error)
-	MarkSessionCleaned(ctx context.Context, sessionID string) error
 	UpdateSessionAllMuted(ctx context.Context, sessionID string, allMuted bool) error
 	RenewManagedSession(ctx context.Context, sessionID string) error
 	ExpireOverdueSessions(ctx context.Context) error
-	UncleanedEndedSessions(ctx context.Context, limit int) ([]string, error)
+	// PlaceRoom picks the node with the most unreserved seats that can hold
+	// capacity more, and keeps other placements out until the transaction ends.
+	// It returns meeting.ErrNoCapacity if there is none. A move skips the nodes
+	// that may still hold the session, and those that do not answer.
+	PlaceRoom(ctx context.Context, nodes []string, capacity int, move *meeting.Session) (string, error)
+	RecordNodeStatus(ctx context.Context, node string, status *media.NodeStatus) error
+	IsNodeLost(ctx context.Context, node string, after time.Duration) (bool, error)
+	NodesInUse(ctx context.Context) ([]string, error)
+	OpenSessionsOn(ctx context.Context, node string, limit int) ([]meeting.ReconcileJob, error)
+	MoveSession(ctx context.Context, from meeting.Session, node string) error
+	LeaseSessionCleanup(ctx context.Context, sessionID string) (meeting.CleanupJob, bool, error)
+	CompleteSessionCleanup(ctx context.Context, job meeting.CleanupJob) error
+	ExpireMovedRooms(ctx context.Context) error
+	CompleteMovedRoom(ctx context.Context, job meeting.CleanupJob) error
+	RequeueSessionCleanup(ctx context.Context, sessionID string) error
 
 	// Invitation guests.
 	CountSessionGuests(ctx context.Context, sessionID string) (int, error)
@@ -67,26 +92,30 @@ type Store interface {
 	CountOccupiedGuestSeats(ctx context.Context, sessionID string) (int, error)
 	UpdateGuestAdmission(ctx context.Context, guestID string, state meeting.GuestState) error
 	UpdateGuestModeration(ctx context.Context, guestID string, state meeting.GuestState, muted, pending bool) error
-	PendingGuestControl(ctx context.Context, sessionID, guestID string) (meeting.Guest, bool, error)
-	CompleteGuestControl(ctx context.Context, guestID string, state meeting.GuestState, ticketWait time.Duration) error
-	ApplyGuestReconcile(ctx context.Context, sessionID string, plan meeting.GuestReconcilePlan, at time.Time) error
+	LeaseGuestControl(ctx context.Context, sessionID, guestID string) (guest meeting.Guest, lease time.Time, pending bool, err error)
+	CompleteGuestControl(ctx context.Context, guestID string, lease time.Time, state meeting.GuestState, ticketWait time.Duration) (completed bool, err error)
+	RequeueGuestControl(ctx context.Context, guestID string) error
+	ApplyGuestReconcile(ctx context.Context, sessionID string, plan meeting.GuestReconcilePlan, asked, at time.Time) error
 
 	// Managed members and presences.
 	Member(ctx context.Context, sessionID, userID string) (meeting.Member, bool, error)
 	CountOccupiedNonOwnerMembers(ctx context.Context, sessionID, ownerID string) (int, error)
-	ActivateMember(ctx context.Context, sessionID, userID string) (generation int64, err error)
+	ActivateMember(ctx context.Context, sessionID, userID string, generation int64) error
 	IsMemberAuthorized(ctx context.Context, sessionID, userID string, generation int64) (bool, error)
 	IsMemberActive(ctx context.Context, sessionID, userID string) (bool, error)
 	ListSessionMembers(ctx context.Context, sessionID string) (map[string]meeting.Member, error)
-	QueueMemberDisconnect(ctx context.Context, sessionID, userID string, state meeting.MemberState) error
-	IsMemberDisconnectPending(ctx context.Context, sessionID, userID string) (bool, error)
-	CompleteMemberDisconnect(ctx context.Context, sessionID, userID string, ticketWait time.Duration) error
+	QueueMemberDisconnect(ctx context.Context, sessionID, userID string, state meeting.MemberState, observed int64) error
+	LeaseMemberDisconnect(ctx context.Context, sessionID, userID string) (generation int64, pending bool, err error)
+	CompleteMemberDisconnect(ctx context.Context, sessionID, userID string, generation int64, ticketWait time.Duration) error
 	SyncPresences(ctx context.Context, sessionID string, presences []meeting.ObservedPresence, at time.Time) error
 
-	// Background reconciliation claims.
-	ClaimSessionChecks(ctx context.Context, limit int) ([]meeting.ReconcileJob, error)
-	ClaimGuestControls(ctx context.Context, limit int) ([]meeting.ReconcileJob, error)
-	ClaimMemberControls(ctx context.Context, limit int) ([]meeting.ReconcileJob, error)
+	// Background claims, one node at a time.
+	NodesWithWork(ctx context.Context, kind meeting.WorkKind) ([]string, error)
+	ClaimSessionChecks(ctx context.Context, node string, limit int) ([]meeting.ReconcileJob, error)
+	ClaimGuestControls(ctx context.Context, node string, limit int) ([]meeting.ReconcileJob, error)
+	ClaimMemberControls(ctx context.Context, node string, limit int) ([]meeting.ReconcileJob, error)
+	ClaimSessionCleanups(ctx context.Context, node string, limit int) ([]meeting.CleanupJob, error)
+	ClaimMovedRooms(ctx context.Context, node string, limit int) ([]meeting.CleanupJob, error)
 
 	// Admin identity links.
 	SessionHasPerson(ctx context.Context, appID, sessionID, identity string) (bool, error)
@@ -106,5 +135,5 @@ type Reader interface {
 	AdminSessions(ctx context.Context, filter meeting.AdminSessionFilter, pageSize int) (meeting.AdminSessionsPage, error)
 	SessionExists(ctx context.Context, appID, sessionID string) (bool, error)
 	SessionPeople(ctx context.Context, appID, sessionID string, limit, offset int) (meeting.AdminPeoplePage, error)
-	SessionClosed(ctx context.Context, appID, sessionID string) (bool, error)
+	SessionByID(ctx context.Context, appID, sessionID string) (meeting.Session, error)
 }

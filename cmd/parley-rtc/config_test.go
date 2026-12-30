@@ -82,3 +82,16 @@ func TestSharedUDPPort(t *testing.T) {
 		t.Fatal("conflicting port range accepted")
 	}
 }
+
+func TestTrustedProxies(t *testing.T) {
+	configureRTC(t)
+	t.Setenv("PARLEY_RTC_TRUSTED_PROXIES", "127.0.0.0/8,10.1.0.0/16")
+	cfg, err := loadConfig()
+	if err != nil || len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[1].String() != "10.1.0.0/16" {
+		t.Fatalf("proxies: %v %v", cfg.TrustedProxies, err)
+	}
+	t.Setenv("PARLEY_RTC_TRUSTED_PROXIES", "private-value")
+	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "PARLEY_RTC_TRUSTED_PROXIES") || strings.Contains(err.Error(), "private-value") {
+		t.Fatal("invalid proxy accepted or misreported")
+	}
+}

@@ -48,12 +48,17 @@ func run(ctx context.Context, cmd []string) error {
 		return err
 	}
 	mux := http.NewServeMux()
-	client, active, err := native.NewCluster(cfg.RTCAdminURL, cfg.Control.Key, cfg.RTCNodes, s.RTCNode)
+	client, active, err := native.NewCluster(native.Config{
+		AdminURL: cfg.RTCAdminURL, Key: cfg.Control.Key, Nodes: cfg.RTCNodes,
+		NodeKeys: cfg.RTCNodeKeys, AllowPublicHTTP: cfg.RTCAllowPublicHTTP,
+	})
 	if err != nil {
 		return err
 	}
 	s.Media = client
 	s.RTCNodes = active
+	s.RTCLostAfter = cfg.RTCLostAfter
+	s.RTCNodeCapacity = cfg.RTCNodeCapacity
 	if cfg.WardIssuer != "" {
 		admin, err := s.AdminHandler(cfg.WardIssuer, cfg.AdminApp, strings.Fields(cfg.AdminTenants))
 		if err != nil {

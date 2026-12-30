@@ -26,7 +26,7 @@ func TestAudioContinuityAcrossReconnect(t *testing.T) {
 		{"b", 32000, 800000, 140, 1, 8720, true},
 		{"b", 32001, 800960, 160, 2, 9680, false},
 	} {
-		p := &rtp.Packet{Header: rtp.Header{SequenceNumber: x.seq, Timestamp: x.ts}}
+		p := &rtp.Packet{SequenceNumber: x.seq, Timestamp: x.ts}
 		c.translate(x.src, p, start.Add(time.Duration(x.ms)*time.Millisecond))
 		if p.SequenceNumber != x.wantSeq || p.Timestamp != x.wantTS || p.Marker != x.mark {
 			t.Fatalf("%s %d: got seq=%d ts=%d marker=%t", x.src, x.seq, p.SequenceNumber, p.Timestamp, p.Marker)

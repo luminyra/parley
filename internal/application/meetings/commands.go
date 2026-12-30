@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/luminyra/parley/internal/domain/meeting"
 	"github.com/luminyra/parley/internal/media"
@@ -16,7 +17,9 @@ import (
 // writ.Command handlers wrapped with the shared middleware chain.
 type Commands struct {
 	Store       Store
-	Media       MediaClient
+	Media       Media
+	Nodes       []string      // RTC nodes that take new rooms; empty means the default one
+	LostAfter   time.Duration // see meeting.Service.RTCLostAfter
 	Directory   Directory
 	MaxCapacity int
 	Logger      *slog.Logger
@@ -47,7 +50,7 @@ type commandSet struct {
 	reconcileSession      writ.Command[ReconcileSessionCmd, struct{}]
 	applyGuestControl     writ.Command[ApplyGuestControlCmd, struct{}]
 	applyMemberDisconnect writ.Command[ApplyMemberDisconnectCmd, struct{}]
-	cleanupSessions       writ.Command[CleanupSessionsCmd, struct{}]
+	cleanupSession        writ.Command[CleanupSessionCmd, struct{}]
 }
 
 func (c *Commands) init() *commandSet {
@@ -82,13 +85,16 @@ func (c *Commands) init() *commandSet {
 			reconcileSession:      writ.NewCommand("meetings.ReconcileSession", reconcileSessionHandler{c}, layers()...),
 			applyGuestControl:     writ.NewCommand("meetings.ApplyGuestControl", applyGuestControlHandler{c}, layers()...),
 			applyMemberDisconnect: writ.NewCommand("meetings.ApplyMemberDisconnect", applyMemberDisconnectHandler{c}, layers()...),
-			cleanupSessions:       writ.NewCommand("meetings.CleanupSessions", cleanupSessionsHandler{c}, layers()...),
+			cleanupSession:        writ.NewCommand("meetings.CleanupSession", cleanupSessionHandler{c}, layers()...),
 		}
 	})
 	return &c.cmd
 }
 
 // withSession runs fn in a transaction while holding the row lock on the session.
+// fn must not call the media node: read or commit an intent here, call the node
+// outside, then commit the result in a second withSession that checks that the
+// intent still stands.
 func (c *Commands) withSession(ctx context.Context, appID, sessionID string, fn func(ctx context.Context, ss meeting.Session) error) error {
 	return c.Store.Tx(ctx, func(ctx context.Context) error {
 		ss, err := c.Store.LockSession(ctx, appID, sessionID)
@@ -99,8 +105,60 @@ func (c *Commands) withSession(ctx context.Context, appID, sessionID string, fn 
 	})
 }
 
-// signTicket issues a ticket from the media node and marks the session as started.
-func (c *Commands) signTicket(ctx context.Context, ss meeting.Session, intent meeting.JoinIntent) (media.Ticket, error) {
+// ticketPlan derives the join to sign, or false when no ticket is due now.
+type ticketPlan func(context.Context, meeting.Session) (meeting.JoinIntent, bool, error)
+
+// issueTicket has the node sign a ticket between two transactions that both run
+// plan. The second hands the ticket out only if plan still asks for exactly the
+// join that was signed, on the same node; commit then records it under the same lock. Nobody ever
+// sees the token of a ticket withheld here, and the node lets it expire.
+func (c *Commands) issueTicket(ctx context.Context, appID, sessionID string, plan ticketPlan, commit func(context.Context, meeting.Session, meeting.JoinIntent) error) (media.Ticket, bool, error) {
+	var intent meeting.JoinIntent
+	var due bool
+	err := c.withSession(ctx, appID, sessionID, func(ctx context.Context, ss meeting.Session) (err error) {
+		intent, due, err = plan(ctx, ss)
+		return err
+	})
+	if err != nil || !due {
+		return media.Ticket{}, false, err
+	}
+	ticket, err := c.signTicket(ctx, intent)
+	if err != nil {
+		return media.Ticket{}, false, err
+	}
+	issued := false
+	var refusal error
+	err = c.withSession(ctx, appID, sessionID, func(ctx context.Context, ss meeting.Session) error {
+		if ss.Closed {
+			// The ticket may have recreated the room after it was closed.
+			if err := c.Store.RequeueSessionCleanup(ctx, ss.ID); err != nil {
+				return err
+			}
+		}
+		current, due, err := plan(ctx, ss)
+		if err != nil || !due || current != intent {
+			refusal = err
+			return nil // Keep the requeued cleanup.
+		}
+		if commit != nil {
+			if err := commit(ctx, ss, intent); err != nil {
+				return err
+			}
+		}
+		issued = true
+		return c.Store.MarkSessionMediaStarted(ctx, ss.ID)
+	})
+	if err == nil {
+		err = refusal
+	}
+	if err != nil || !issued {
+		return media.Ticket{}, false, err
+	}
+	return ticket, true, nil
+}
+
+// signTicket issues a ticket from the media node.
+func (c *Commands) signTicket(ctx context.Context, intent meeting.JoinIntent) (media.Ticket, error) {
 	if c.Media == nil {
 		return media.Ticket{}, meeting.ErrMediaUnavailable
 	}
@@ -111,15 +169,11 @@ func (c *Commands) signTicket(ctx context.Context, ss meeting.Session, intent me
 	if err != nil {
 		return media.Ticket{}, err
 	}
-	if err := c.Store.MarkSessionMediaStarted(ctx, ss.ID); err != nil {
-		return media.Ticket{}, err
-	}
 	return out, nil
 }
 
-func (c *Commands) memberMedia() (MemberMediaClient, bool) {
-	m, ok := c.Media.(MemberMediaClient)
-	return m, ok
+func mediaRoom(ss meeting.Session) media.Room {
+	return media.Room{SessionID: ss.ID, Node: ss.Node, Epoch: ss.Epoch, Managed: ss.IsManaged()}
 }
 
 func toMediaJoin(intent meeting.JoinIntent) media.Join {
@@ -133,6 +187,8 @@ func toMediaJoin(intent meeting.JoinIntent) media.Join {
 		ScreenShare: intent.ScreenShare,
 		Policy:      string(intent.Policy),
 		Generation:  intent.Generation,
+		Epoch:       intent.Epoch,
+		Node:        intent.Node,
 	}
 }
 

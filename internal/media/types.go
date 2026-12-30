@@ -9,6 +9,25 @@ import (
 
 var ErrUnavailable = errors.New("media unavailable")
 
+// Room addresses a session's room on the node it is assigned to. The epoch grows
+// with every assignment, so a call meant for an earlier one has no effect on the
+// room as it is now, and a node cannot serve a room that has moved on.
+type Room struct {
+	SessionID string
+	Node      string
+	Epoch     int64
+	Managed   bool // application-managed members instead of invited guests
+}
+
+// NodeStatus is what a node reports about itself. Capacity is zero if the node
+// is too old to report it.
+type NodeStatus struct {
+	Rooms    int  `json:"rooms"`
+	Peers    int  `json:"peers"`
+	Capacity int  `json:"capacity"`
+	Draining bool `json:"draining"`
+}
+
 type Join struct {
 	SessionID               string
 	Capacity                int
@@ -16,6 +35,8 @@ type Join struct {
 	Microphone, ScreenShare bool
 	Policy                  string // empty for an invitation-based meeting
 	Generation              int64  // positive for one managed membership, including its ticket refreshes
+	Epoch                   int64  `json:",omitempty"`
+	Node                    string `json:"-"`
 }
 
 const (

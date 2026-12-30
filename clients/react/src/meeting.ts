@@ -9,7 +9,8 @@ export type VideoLayerPreference = VideoLayer | 'auto'
 export type MeetingSignal = VoiceSignal | 'connecting'
 export type MeetingDiagnostic =
   | { type: 'layer-switch'; trackId: string; identity: string; source: MeetingSource; from: VideoLayer; to: VideoLayer; reason?: 'loss-with-nacks' | 'impaired-windows' | 'healthy-windows' }
-  | { type: 'joined' | 'reconnected'; elapsedMs: number }
+  /** resumed：信令短暂中断后在同一场连接上恢复，媒体连接没有重建。 */
+  | { type: 'joined' | 'reconnected'; elapsedMs: number; resumed?: boolean }
   | { type: 'first-media'; identity: string; source: MeetingSource; elapsedMs: number; path: 'unknown' | 'direct' | 'relay' }
 export interface MeetingTicket { protocol: string; url: string; token: string }
 export interface MeetingTrack { id: string; source: MeetingSource; layers?: VideoLayer[] }

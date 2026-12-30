@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/luminyra/parley/internal/domain/meeting"
+	"github.com/luminyra/parley/internal/media"
 )
 
 // AppliedResult confirms that a moderation or disconnect action was applied.
@@ -33,6 +34,7 @@ func (h muteMemberHandler) Handle(ctx context.Context, in MuteMemberCmd) (Applie
 	if err != nil {
 		return AppliedResult{}, meeting.ErrNotFound
 	}
+	var room media.Room
 	err = h.c.withSession(ctx, in.AppID, sid, func(ctx context.Context, ss meeting.Session) error {
 		if err := ss.EnsureOpenManaged(); err != nil {
 			return err
@@ -47,14 +49,17 @@ func (h muteMemberHandler) Handle(ctx context.Context, in MuteMemberCmd) (Applie
 		if !active {
 			return meeting.ErrForbidden
 		}
-		m, ok := h.c.memberMedia()
-		if !ok || m.MuteMicrophone(ctx, ss.ID, in.UserID) != nil {
-			return meeting.ErrMediaUnavailable
-		}
+		room = mediaRoom(ss)
 		return nil
 	})
 	if err != nil {
 		return AppliedResult{}, err
+	}
+	if h.c.Media == nil {
+		return AppliedResult{}, meeting.ErrMediaUnavailable
+	}
+	if _, err := h.c.Media.Mute(ctx, room, in.UserID, true); err != nil {
+		return AppliedResult{}, meeting.ErrMediaUnavailable
 	}
 	return AppliedResult{Applied: true}, nil
 }

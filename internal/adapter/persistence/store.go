@@ -7,7 +7,6 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
-	"math/rand/v2"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -30,7 +29,9 @@ type txKey struct{ pool *pgxpool.Pool }
 // Store implements meetings.Store and meetings.Reader backed by PostgreSQL.
 type Store struct {
 	pool *pgxpool.Pool
-	RTCNodes []string
+	// NodeCapacity is the number of seats that rooms can reserve on each RTC
+	// node. Zero uses the limit reported by the node.
+	NodeCapacity int
 }
 
 // New wraps pool in a persistence Store. A nil pool is allowed until a DB
@@ -82,12 +83,12 @@ func mapErr(err error) error {
 	return err
 }
 
-const sessionColumns = `id::text,meeting_id::text,owner_id,title,capacity,(ended_at IS NOT NULL OR expires_at<=clock_timestamp()),all_muted,media_kind`
+const sessionColumns = `id::text,meeting_id::text,owner_id,title,capacity,(ended_at IS NOT NULL OR expires_at<=clock_timestamp()),all_muted,media_kind,rtc_node,media_epoch,clock_timestamp()`
 
 func scanSession(row pgx.Row) (meeting.Session, error) {
 	var ss meeting.Session
 	var kind string
-	err := row.Scan(&ss.ID, &ss.MeetingID, &ss.OwnerID, &ss.Title, &ss.Capacity, &ss.Closed, &ss.AllMuted, &kind)
+	err := row.Scan(&ss.ID, &ss.MeetingID, &ss.OwnerID, &ss.Title, &ss.Capacity, &ss.Closed, &ss.AllMuted, &kind, &ss.Node, &ss.Epoch, &ss.ReadAt)
 	ss.MediaKind = meeting.MediaKind(kind)
 	return ss, mapErr(err)
 }
@@ -163,17 +164,7 @@ func (s *Store) CountOpenSessions(ctx context.Context, appID string) (int, error
 	return n, err
 }
 
-func (s *Store) RTCNode(ctx context.Context, sessionID string) (string, error) {
-	var node string
-	err := s.q(ctx).QueryRow(ctx, "SELECT rtc_node FROM parley_sessions WHERE id=$1", sessionID).Scan(&node)
-	return node, mapErr(err)
-}
-
-func (s *Store) InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec) (meeting.Session, error) {
-	node := "default"
-	if len(s.RTCNodes) != 0 {
-		node = s.RTCNodes[rand.IntN(len(s.RTCNodes))]
-	}
+func (s *Store) InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec, node string) (meeting.Session, error) {
 	return scanSession(s.q(ctx).QueryRow(
 		ctx,
 		`INSERT INTO parley_sessions(id,meeting_id,app_id,request_id,title,owner_id,capacity,media_kind,rtc_node) VALUES(gen_random_uuid(),gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7) RETURNING `+sessionColumns,
@@ -195,14 +186,38 @@ func (s *Store) MarkSessionEnded(ctx context.Context, sessionID string) error {
 	return err
 }
 
-func (s *Store) IsSessionCleaned(ctx context.Context, sessionID string) (bool, error) {
-	var done bool
-	err := s.q(ctx).QueryRow(ctx, `SELECT cleaned_at IS NOT NULL FROM parley_sessions WHERE id=$1`, sessionID).Scan(&done)
-	return done, mapErr(err)
+// cleanupLease outlasts one media call. The wait doubles with every attempt,
+// up to about five minutes, so a dead node costs little however many rooms it had.
+const cleanupLease = `cleanup_after=clock_timestamp()+LEAST(300,5*2^LEAST(cleanup_attempts,6))*interval '1 second',cleanup_attempts=cleanup_attempts+1`
+
+func (s *Store) LeaseSessionCleanup(ctx context.Context, sessionID string) (meeting.CleanupJob, bool, error) {
+	job := meeting.CleanupJob{SessionID: sessionID}
+	err := s.q(ctx).QueryRow(ctx, `UPDATE parley_sessions SET `+cleanupLease+` WHERE id=$1 AND ended_at IS NOT NULL AND cleaned_at IS NULL RETURNING rtc_node,media_epoch,media_kind<>'',cleanup_after`, sessionID).Scan(&job.Node, &job.Epoch, &job.Managed, &job.Lease)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return meeting.CleanupJob{}, false, nil
+	}
+	return job, err == nil, err
 }
 
-func (s *Store) MarkSessionCleaned(ctx context.Context, sessionID string) error {
-	_, err := s.q(ctx).Exec(ctx, `UPDATE parley_sessions SET cleaned_at=now() WHERE id=$1`, sessionID)
+func (s *Store) ClaimSessionCleanups(ctx context.Context, node string, limit int) ([]meeting.CleanupJob, error) {
+	rows, err := s.q(ctx).Query(
+		ctx,
+		`WITH pick AS (SELECT id FROM parley_sessions WHERE rtc_node=$1 AND ended_at IS NOT NULL AND cleaned_at IS NULL AND cleanup_after<=now() ORDER BY cleanup_after,id LIMIT $2 FOR UPDATE SKIP LOCKED) UPDATE parley_sessions s SET `+cleanupLease+` FROM pick WHERE s.id=pick.id RETURNING s.id::text,rtc_node,media_epoch,media_kind<>'',false,cleanup_after`,
+		node, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[meeting.CleanupJob])
+}
+
+func (s *Store) CompleteSessionCleanup(ctx context.Context, job meeting.CleanupJob) error {
+	_, err := s.q(ctx).Exec(ctx, `UPDATE parley_sessions SET cleaned_at=now() WHERE id=$1 AND cleanup_after=$2 AND cleaned_at IS NULL`, job.SessionID, job.Lease)
+	return err
+}
+
+func (s *Store) RequeueSessionCleanup(ctx context.Context, sessionID string) error {
+	_, err := s.q(ctx).Exec(ctx, `UPDATE parley_sessions SET cleaned_at=NULL,cleanup_after=clock_timestamp(),cleanup_attempts=0 WHERE id=$1 AND ended_at IS NOT NULL`, sessionID)
 	return err
 }
 
@@ -225,22 +240,12 @@ func (s *Store) ExpireOverdueSessions(ctx context.Context) error {
 	return err
 }
 
-func (s *Store) UncleanedEndedSessions(ctx context.Context, limit int) ([]string, error) {
-	rows, err := s.q(ctx).Query(ctx, `SELECT id::text FROM parley_sessions WHERE ended_at IS NOT NULL AND cleaned_at IS NULL ORDER BY ended_at LIMIT $1`, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
 func (s *Store) SessionExists(ctx context.Context, appID, sessionID string) (bool, error) {
 	var found bool
 	err := s.q(ctx).QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM parley_sessions WHERE app_id=$1 AND id=$2)", appID, sessionID).Scan(&found)
 	return found, err
 }
 
-func (s *Store) SessionClosed(ctx context.Context, appID, sessionID string) (bool, error) {
-	var ended bool
-	err := s.q(ctx).QueryRow(ctx, "SELECT ended_at IS NOT NULL OR expires_at<=now() FROM parley_sessions WHERE app_id=$1 AND id=$2", appID, sessionID).Scan(&ended)
-	return ended, mapErr(err)
+func (s *Store) SessionByID(ctx context.Context, appID, sessionID string) (meeting.Session, error) {
+	return scanSession(s.q(ctx).QueryRow(ctx, `SELECT `+sessionColumns+` FROM parley_sessions WHERE app_id=$1 AND id=$2`, appID, sessionID))
 }

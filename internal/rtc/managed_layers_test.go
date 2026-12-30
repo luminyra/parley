@@ -120,8 +120,8 @@ func TestManagedLayerAvailabilityAndDefault(t *testing.T) {
 			sub := &mediaPipe{layer: oldLayer, packets: make(chan *rtp.Packet, 2)}
 			sub.connected.Store(true)
 			pub.changeListener(sub, true)
-			pub.relayPacket(&rtp.Packet{Header: rtp.Header{SSRC: 10}}, first)
-			pub.relayPacket(&rtp.Packet{Header: rtp.Header{SSRC: 11}}, second)
+			pub.relayPacket(&rtp.Packet{SSRC: 10}, first)
+			pub.relayPacket(&rtp.Packet{SSRC: 11}, second)
 			if len(sub.packets) != 1 || (<-sub.packets).SSRC != 10 {
 				t.Fatal("existing subscriber changed SSRC")
 			}
@@ -213,7 +213,7 @@ func TestConcurrentManagedLayerRouting(t *testing.T) {
 	for i, sub := range subs {
 		wg.Go(func() {
 			for seq := range packets {
-				pub.relayPacket(&rtp.Packet{Header: rtp.Header{SSRC: uint32(i + 1), SequenceNumber: uint16(seq)}, Payload: []byte(sub.layer)}, sub.layer)
+				pub.relayPacket(&rtp.Packet{SSRC: uint32(i + 1), SequenceNumber: uint16(seq), Payload: []byte(sub.layer)}, sub.layer)
 			}
 		})
 	}

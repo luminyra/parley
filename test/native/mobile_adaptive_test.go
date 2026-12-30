@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/luminyra/parley/internal/media"
 )
 
 // The native renderer acknowledges dimensions; the independent node snapshot
@@ -47,7 +49,7 @@ func TestMobileAdaptiveVideo(t *testing.T) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
 		for ctx.Err() == nil {
-			snap, err := client.Snapshot(ctx, sid)
+			snap, err := client.Snapshot(ctx, media.Room{SessionID: sid})
 			if err != nil {
 				break
 			}
@@ -84,7 +86,7 @@ func TestMobileAdaptiveVideo(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 160*time.Second)
 	defer cancel()
-	browser := exec.CommandContext(ctx, chrome, localChromeICE, "--headless", "--no-first-run", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--user-data-dir="+t.TempDir(), web.URL+"/camera")
+	browser := exec.CommandContext(ctx, chrome, localChromeICE, "--headless", "--no-first-run", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--user-data-dir="+chromeProfile(t), web.URL+"/camera")
 	if err := browser.Start(); err != nil {
 		t.Fatal(err)
 	}

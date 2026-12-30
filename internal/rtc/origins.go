@@ -12,7 +12,7 @@ import (
 func (n *Node) SetBrowserOrigins(list string) error {
 	origins := make(map[string]struct{})
 	if list != "" {
-		for _, item := range strings.Split(list, ",") {
+		for item := range strings.SplitSeq(list, ",") {
 			origin := strings.TrimSpace(item)
 			u, err := url.Parse(origin)
 			if err != nil || u.Hostname() == "" || u.User != nil || origin != u.Scheme+"://"+u.Host || strings.ContainsAny(origin, "*?#") {

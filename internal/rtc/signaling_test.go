@@ -7,12 +7,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/luminyra/parley/internal/media"
+	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/ws"
 	"github.com/pion/webrtc/v4"
 	"golang.org/x/net/websocket"
@@ -20,14 +23,14 @@ import (
 
 func shutdownNode(t *testing.T, n *Node) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 2*time.Second)
 	defer cancel()
 	if err := n.Shutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if len(n.slots)+len(n.offers)+n.pipes != 0 || len(n.rooms)+len(n.tickets)+len(n.v2Rooms)+len(n.v2Tickets) != 0 {
+	if n.seats+n.pending+len(n.pendingByIP)+len(n.offers)+n.pipes != 0 || len(n.rooms)+len(n.tickets)+len(n.v2Rooms)+len(n.v2Tickets)+len(n.resumes) != 0 {
 		t.Fatal("signaling, media or ticket resources survived shutdown")
 	}
 }
@@ -200,10 +203,10 @@ func TestSignalingAdmissionAndFrameLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cap(n.slots) != 128 || n.signaling.MaxMessageBytes != 64<<10 {
+	if n.maxSeats != 128 || n.signaling.MaxMessageBytes != 64<<10 {
 		t.Fatal("unexpected signaling limits")
 	}
-	n.slots = make(chan struct{}, 1)
+	n.maxPending = 1
 	srv := httptest.NewServer(n.Public())
 	defer srv.Close()
 	base := "ws" + strings.TrimPrefix(srv.URL, "http")
@@ -231,5 +234,147 @@ func TestSignalingAdmissionAndFrameLimits(t *testing.T) {
 	_, _, err = c.ReadMessage()
 	if closed, ok := errors.AsType[*ws.CloseError](err); !ok || closed.Code != ws.CloseGoingAway {
 		t.Fatalf("expected going away, got %v", err)
+	}
+}
+
+// Strangers are limited to their own pool: a full one costs no peer its seat,
+// and a full house leaves the ticket usable.
+func TestStrangersTakeNoSeat(t *testing.T) {
+	n, err := New("ws://localhost:7880"+ManagedSignalPath, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.maxSeats = 1
+	srv := httptest.NewServer(n.Public())
+	defer srv.Close()
+	for range 3 {
+		dial(t, srv, ManagedSignalPath)
+		dial(t, srv, SignalPath)
+	}
+	join := func(ticket media.Ticket) (*websocket.Conn, string) {
+		t.Helper()
+		conn := dial(t, srv, ManagedSignalPath)
+		_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+		if err := websocket.JSON.Send(conn, wireMessage{Type: "join", Token: ticket.Token}); err != nil {
+			t.Fatal(err)
+		}
+		var m wireMessage
+		_ = websocket.JSON.Receive(conn, &m)
+		return conn, m.Type
+	}
+	issue := func(id string, generation int64) media.Ticket {
+		t.Helper()
+		ticket, ok := n.issueManaged(media.Join{SessionID: "11111111-1111-4111-8111-111111111111", Capacity: 2, Identity: id, Role: "member", Policy: media.PolicyAudio, Generation: generation})
+		if !ok {
+			t.Fatal("ticket rejected")
+		}
+		return ticket
+	}
+	if _, got := join(issue("a", 1)); got != "joined" {
+		t.Fatalf("strangers kept a peer out: %q", got)
+	}
+	late := issue("b", 1)
+	if _, got := join(late); got != "" {
+		t.Fatalf("joined a full node: %q", got)
+	}
+	// A peer that reconnects replaces itself even while the node is full.
+	conn, got := join(issue("a", 2))
+	if got != "joined" {
+		t.Fatalf("replacement refused: %q", got)
+	}
+	conn.Close()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		n.mu.Lock()
+		seats := n.seats
+		n.mu.Unlock()
+		if seats == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("seat not released")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, got := join(late); got != "joined" {
+		t.Fatalf("ticket consumed by a full node: %q", got)
+	}
+	shutdownNode(t, n)
+}
+
+func TestPendingSocketsAreCountedPerClient(t *testing.T) {
+	n, err := New("ws://localhost:7880"+ManagedSignalPath, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := make(map[string]int)
+	open := func(remote string, forwarded ...string) bool {
+		r := httptest.NewRequest("GET", ManagedSignalPath, nil)
+		r.RemoteAddr = remote
+		r.Header["X-Forwarded-For"] = forwarded
+		var key string
+		trans.TrustProxies(n.trustedProxies...)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			key = n.admissionKey(r.RemoteAddr)
+		})).ServeHTTP(httptest.NewRecorder(), r)
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		ok := n.waitLocked(key)
+		if ok {
+			held[key]++
+		}
+		return ok
+	}
+	fill := func(remote string, forwarded ...string) (accepted int) {
+		for range maxPendingPerIP + 4 {
+			if open(remote, forwarded...) {
+				accepted++
+			}
+		}
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		for key, count := range held {
+			for range count {
+				n.stopWaitingLocked(key)
+			}
+		}
+		clear(held)
+		if n.pending != 0 || len(n.pendingByIP) != 0 {
+			t.Fatal("pending count leaked")
+		}
+		return accepted
+	}
+	const all = maxPendingPerIP + 4
+	for _, tc := range []struct {
+		name, proxy, remote string
+		forwarded           []string
+		want                int
+	}{
+		{"public client", "", "198.51.100.7:4000", nil, maxPendingPerIP},
+		{"public client cannot choose an address", "", "198.51.100.7:4000", []string{"203.0.113.1"}, maxPendingPerIP},
+		{"proxy nobody configured", "", "127.0.0.1:4000", []string{"203.0.113.1"}, all},
+		{"client behind a trusted proxy", "127.0.0.0/8", "127.0.0.1:4000", []string{"203.0.113.1"}, maxPendingPerIP},
+		{"spoofed hop behind a trusted proxy", "127.0.0.0/8", "127.0.0.1:4000", []string{"10.0.0.1, 203.0.113.1"}, maxPendingPerIP},
+		{"trusted proxy without a client", "127.0.0.0/8", "127.0.0.1:4000", nil, all},
+		{"private client past the proxies", "127.0.0.0/8", "10.0.0.9:4000", nil, maxPendingPerIP},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n.trustedProxies = nil
+			if tc.proxy != "" {
+				n.trustedProxies = []netip.Prefix{netip.MustParsePrefix(tc.proxy)}
+			}
+			if got := fill(tc.remote, tc.forwarded...); got != tc.want {
+				t.Fatalf("accepted %d sockets, want %d", got, tc.want)
+			}
+		})
+	}
+	// One IPv6 client owns a whole /64, and other clients are unaffected.
+	n.trustedProxies = nil
+	for i := range maxPendingPerIP {
+		if !open("[2001:db8::" + strconv.Itoa(i+1) + "]:4000") {
+			t.Fatal("refused below the limit")
+		}
+	}
+	if open("[2001:db8::ffff]:4000") || !open("[2001:db8:0:1::1]:4000") {
+		t.Fatal("IPv6 clients are not counted per /64")
 	}
 }

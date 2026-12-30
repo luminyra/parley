@@ -1,5 +1,7 @@
 package meeting
 
+import "time"
+
 const (
 	DefaultMaxCapacity       = 100
 	InvitationMaxCapacity    = 2
@@ -16,6 +18,9 @@ type Session struct {
 	Closed    bool      `json:"closed"`
 	AllMuted  bool      `json:"allMuted"`
 	MediaKind MediaKind `json:"mediaKind,omitempty"`
+	Node      string    `json:"-"` // RTC node that holds the room
+	Epoch     int64     `json:"-"` // grows whenever the room moves to another node
+	ReadAt    time.Time `json:"-"` // database time of this read
 }
 
 // CreateSessionSpec describes the desired configuration for a new session.
@@ -154,12 +159,16 @@ type JoinIntent struct {
 	ScreenShare bool
 	Policy      MediaKind
 	Generation  int64
+	Node        string
+	Epoch       int64
 }
 
 // HostJoinIntent produces the media join intent for an invitation room host.
 func (s Session) HostJoinIntent() JoinIntent {
 	return JoinIntent{
 		SessionID:   s.ID,
+		Node:        s.Node,
+		Epoch:       s.Epoch,
 		Capacity:    s.Capacity,
 		Identity:    s.HostIdentity(),
 		Name:        s.OwnerID,
@@ -173,6 +182,8 @@ func (s Session) HostJoinIntent() JoinIntent {
 func (s Session) GuestJoinIntent(g Guest) JoinIntent {
 	return JoinIntent{
 		SessionID:   s.ID,
+		Node:        s.Node,
+		Epoch:       s.Epoch,
 		Capacity:    s.Capacity,
 		Identity:    g.MediaIdentity(),
 		Name:        g.Name,
@@ -186,6 +197,8 @@ func (s Session) GuestJoinIntent(g Guest) JoinIntent {
 func (s Session) MemberJoinIntent(userID, displayName string, generation int64) JoinIntent {
 	return JoinIntent{
 		SessionID:   s.ID,
+		Node:        s.Node,
+		Epoch:       s.Epoch,
 		Capacity:    s.Capacity,
 		Identity:    userID,
 		Name:        displayName,

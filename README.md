@@ -19,7 +19,7 @@ Parley 是面向业务应用的音视频与会议中台，提供语音通话、�
 | iPhone / iPad | [ParleyVoice、ParleyVoiceUI](clients/apple/README.md)：Swift / SwiftUI | 仓库根 SwiftPM 包；远端依赖使用根标签 `0.1.0`（`v0.1.0`） |
 | Android / JVM | [core、voice](clients/android/README.md)：KMP 核心、Android WebRTC 与 Compose | 版本化 Maven 坐标，可先发布到本地目录供独立工程使用 |
 
-三个终端 SDK 均提供[原生受管多人会议](docs/native-meetings.md)和双人访客语音的入口。100 席为受管房间上限，性能数据见[百人测试](docs/load100/README.md)。主持人身份由业务后端验证；终端只接收本场票或访客凭证，不能持有 `parley_sk_`。Go 后端可安装 `github.com/luminyra/parley/sdk@v0.1.0`。React 与 Android 使用上表的本地打包入口，未发布到 npm 或公共 Maven 仓库。
+三个终端 SDK 均提供[原生受管多人会议](docs/native-meetings.md)和双人访客语音的入口。100 席是受管房间的席位上限。[百人测试](docs/load100/README.md)只覆盖 11 人发布、每人订阅 9 路视频的单场负载，未验证 100 人同时开摄像头、多场并发或公网。主持人身份由业务后端验证；终端只接收本场票或访客凭证，不能持有 `parley_sk_`。Go 后端可安装 `github.com/luminyra/parley/sdk@v0.1.0`。React 与 Android 使用上表的本地打包入口，未发布到 npm 或公共 Maven 仓库。
 
 ## 语音、视频和屏幕共享
 
@@ -45,7 +45,7 @@ go run ./cmd/parley serve                # 默认业务监听为回环 8080
 
 `parley migrate` 通过 Cask 执行[版本迁移](internal/adapter/persistence/migrations)。首次执行兼容已有的 Parley 表，后续执行会核对迁移历史并跳过已应用的版本。请勿与其他服务共用同一张 `cask_migrations` 表。发生版本冲突时，先核对连接的数据库和 schema，再检查迁移历史。
 
-一次性数据库集成测试运行 `./test/integration.sh`。部署到公网时使用 HTTPS/WSS，为媒体配置可达的 ICE 地址，限制管理口只对控制面开放。若已有使用旧协议的部署，先升级接入方、排空在途场次、备份数据库，再迁移和切换两个服务。旧客户端和已签发的旧协议票无法接入新节点。
+`make check` 运行格式、静态检查、单元测试和一次性数据库集成测试，`make browser`、`make react`、`make android` 分别检查真实浏览器媒体和两个客户端，`make image` 构建两个服务的镜像，`make help` 列出全部目标。只跑数据库集成测试用 `./test/integration.sh`。部署到公网时使用 HTTPS/WSS，为媒体配置可达的 ICE 地址，限制管理口只对控制面开放。若已有使用旧协议的部署，先升级接入方、排空在途场次、备份数据库，再迁移和切换两个服务。旧客户端和已签发的旧协议票无法接入新节点。
 
 ## 从创建到入会
 
@@ -83,6 +83,7 @@ go run ./cmd/parley serve                # 默认业务监听为回环 8080
 
 ## 状态对账与边界
 
+- 签票、禁麦、移出和删房调用媒体节点时不占用数据库事务或行锁。返回后重新检查场次，期间已撤权或换节点的结果作废。每个节点有独立的任务队列和熔断，一个节点失联不影响其他节点上的房间。
 - 按场次约每 30 秒查询媒体节点的房间和参与者快照；以连接 SID 补进出记录，按数据库修正访客角色、麦克风权限及移出状态。曾存在的房间连续确认缺失超过 2 分钟，结束该场；从未启用媒体的新会议不因此结束。媒体查询失败时不把全员记为离开，不清空席位。
 - 多实例用数据库领取有期限的任务，同一场的发票、审批、控制和对账通过同一行锁串行化。后台控制与巡检、结束清理分别运行。数据库和媒体之间不是原子事务，故障或积压时会延后收敛。
 - 默认每应用同时 20 场，访客场最多 2 席、最长 24 小时，受管场支持 1–100 席及活跃续期，每场累计最多 500 个邀请。用量是运营观测值，不用于结算：若短连接未跨越任何快照，就无法事后还原。

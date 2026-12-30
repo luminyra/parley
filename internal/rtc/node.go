@@ -7,8 +7,11 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -39,6 +42,7 @@ type room struct {
 	peers    map[string]*peer // includes negotiating peers
 	tickets  map[string][32]byte
 	capacity int
+	epoch    int64
 }
 
 // SubscriptionTrace identifies a video subscription in a media test. Layer is
@@ -62,13 +66,20 @@ type Node struct {
 	api              *webrtc.API
 	url, origin      string
 	controlHash      [32]byte
-	slots            chan struct{}
+	seats, maxSeats  int // admitted sockets, including peers still retiring
+	pending          int
+	maxPending       int
+	pendingByIP      map[string]int
+	trustedProxies   []netip.Prefix
 	browserOrigins   map[string]struct{}
 	v2Rooms          map[string]*managedRoom
 	v2Tickets        map[[32]byte]managedGrant
+	resumes          map[[32]byte]*managedPeer
+	resumeGrace      time.Duration
 	v2URL            string
 	offers           chan struct{}
 	pipes            int
+	draining         bool
 }
 
 // SetVideoSubscriptionTrace installs an optional test observer before serving peers.
@@ -98,6 +109,10 @@ func NewWithNetwork(publicURL, key string, network NetworkConfig) (*Node, error)
 	if e = m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: vp8, PayloadType: 96}, webrtc.RTPCodecTypeVideo); e != nil {
 		return nil, e
 	}
+	interceptors, e := newInterceptors(m)
+	if e != nil {
+		return nil, e
+	}
 	base := u.Scheme + "://" + u.Host
 	var settings webrtc.SettingEngine
 	if e := network.configure(&settings); e != nil {
@@ -123,12 +138,16 @@ func NewWithNetwork(publicURL, key string, network NetworkConfig) (*Node, error)
 		tickets:     make(map[[32]byte]grant),
 		v2Rooms:     make(map[string]*managedRoom),
 		v2Tickets:   make(map[[32]byte]managedGrant),
-		api:         webrtc.NewAPI(webrtc.WithSettingEngine(settings), webrtc.WithMediaEngine(m)),
+		resumes:     make(map[[32]byte]*managedPeer),
+		resumeGrace: resumeGrace,
+		api:         webrtc.NewAPI(webrtc.WithSettingEngine(settings), webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(interceptors)),
 		url:         base + SignalPath,
 		v2URL:       base + ManagedSignalPath,
 		origin:      scheme + "://" + u.Host,
 		controlHash: sha256.Sum256([]byte("Bearer " + key)),
-		slots:       make(chan struct{}, 128),
+		maxSeats:    maxSeats,
+		maxPending:  maxPending,
+		pendingByIP: make(map[string]int),
 		offers:      make(chan struct{}, 32),
 	}
 	n.signaling = ws.Server{
@@ -155,10 +174,23 @@ func (n *Node) issue(j media.Join) (media.Ticket, bool) {
 		return media.Ticket{}, false
 	}
 	r := n.rooms[j.SessionID]
+	if r != nil && j.Epoch != 0 && r.epoch != 0 && j.Epoch != r.epoch {
+		if j.Epoch < r.epoch {
+			return media.Ticket{}, false
+		}
+		// The room left this node and came back. What is left of the earlier
+		// assignment is not part of it.
+		go n.dropRoomLocked(j.SessionID, r, "")()
+		r = nil
+	}
+	if n.draining && (r == nil || r.idle()) {
+		return media.Ticket{}, false
+	}
 	if r == nil {
 		r = &room{peers: map[string]*peer{}, tickets: map[string][32]byte{}, capacity: j.Capacity}
 		n.rooms[j.SessionID] = r
 	}
+	r.epoch = max(r.epoch, j.Epoch)
 	if r.capacity != j.Capacity {
 		return media.Ticket{}, false
 	}
@@ -171,6 +203,34 @@ func (n *Node) issue(j media.Join) (media.Ticket, bool) {
 	n.tickets[h] = grant{j.SessionID, j.Identity, expires, j.Microphone}
 	return media.Ticket{URL: n.url, Token: tok, Role: j.Role, Protocol: Protocol, ExpiresAt: expires}, true
 }
+
+// dropRoomLocked removes a room and returns the rest of the work, to be
+// done without the lock.
+func (n *Node) dropRoomLocked(id string, r *room, reason string) (finish func()) {
+	for _, h := range r.tickets {
+		delete(n.tickets, h)
+	}
+	if n.rooms[id] == r {
+		delete(n.rooms, id)
+	}
+	closing := slices.Collect(maps.Values(r.peers))
+	return func() {
+		for _, p := range closing {
+			p.stop(reason)
+		}
+	}
+}
+
+// current reports whether a request is for the assignment the node holds. A room
+// of another epoch does not exist as far as the request is concerned.
+func current(cmd string, requested, held int64) bool {
+	if requested == 0 || held == 0 || requested == held {
+		return true
+	}
+	// Closing also covers what is left of earlier assignments.
+	return cmd == "close" && requested > held
+}
+
 func (n *Node) command(cmd string, t native.Target) media.Snapshot {
 	snap, _ := n.applyCommand(cmd, t)
 	return snap
@@ -179,15 +239,19 @@ func (n *Node) command(cmd string, t native.Target) media.Snapshot {
 func (n *Node) applyCommand(cmd string, t native.Target) (media.Snapshot, bool) {
 	n.mu.Lock()
 	if managed := n.v2Rooms[t.SessionID]; managed != nil {
+		if !current(cmd, t.Epoch, managed.epoch) {
+			n.mu.Unlock()
+			return media.Snapshot{}, cmd != "mute-microphone"
+		}
 		p := managed.peers[t.Identity]
 		if cmd == "mute" || (cmd == "mute-microphone" && (p == nil || p.joined.IsZero())) {
 			n.mu.Unlock()
 			return media.Snapshot{}, false
 		}
-		return n.managedCommandLocked(managed, cmd, t.Identity), true
+		return n.managedCommandLocked(managed, cmd, t), true
 	}
 	r := n.rooms[t.SessionID]
-	if r == nil {
+	if r == nil || !current(cmd, t.Epoch, r.epoch) {
 		n.mu.Unlock()
 		return media.Snapshot{}, cmd != "mute-microphone"
 	}
@@ -198,6 +262,7 @@ func (n *Node) applyCommand(cmd string, t native.Target) (media.Snapshot, bool) 
 	out := media.Snapshot{Exists: true}
 	var closing []*peer
 	var updated *peer
+	finish := func() {}
 	reason := "removed"
 	switch cmd {
 	case "snapshot":
@@ -208,13 +273,10 @@ func (n *Node) applyCommand(cmd string, t native.Target) (media.Snapshot, bool) 
 		}
 	case "close":
 		reason = "ended"
-		for _, p := range r.peers {
-			closing = append(closing, p)
+		if t.Moved {
+			reason = ""
 		}
-		for _, h := range r.tickets {
-			delete(n.tickets, h)
-		}
-		delete(n.rooms, t.SessionID)
+		finish = n.dropRoomLocked(t.SessionID, r, reason)
 	case "remove", "mute":
 		if h, ok := r.tickets[t.Identity]; ok {
 			delete(n.tickets, h)
@@ -235,6 +297,7 @@ func (n *Node) applyCommand(cmd string, t native.Target) (media.Snapshot, bool) 
 		r.forward.Lock()
 		r.forward.Unlock()
 	}
+	finish()
 	for _, p := range closing {
 		p.stop(reason)
 	}
@@ -247,14 +310,22 @@ func (n *Node) applyCommand(cmd string, t native.Target) (media.Snapshot, bool) 
 }
 func (n *Node) Admin() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/status", func(w http.ResponseWriter, r *http.Request) {
+		if !n.controls(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(n.status())
+	})
 	for _, cmd := range []string{"issue", "managed-issue", "snapshot", "mute", "mute-microphone", "remove", "close"} {
 		route := "POST /v1/" + cmd
 		if cmd == "managed-issue" {
 			route = "POST /v2/issue"
 		}
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
-			got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
-			if subtle.ConstantTimeCompare(got[:], n.controlHash[:]) != 1 {
+			if !n.controls(r) {
 				http.Error(w, "unauthorized", 401)
 				return
 			}
@@ -293,5 +364,20 @@ func (n *Node) Admin() http.Handler {
 		})
 	}
 	return mux
+}
+
+// controls authenticates a request of the control plane.
+func (n *Node) controls(r *http.Request) bool {
+	got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
+	return subtle.ConstantTimeCompare(got[:], n.controlHash[:]) == 1
+}
+
+func (n *Node) status() media.NodeStatus {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return media.NodeStatus{
+		Rooms: n.roomsInUseLocked(), Peers: n.seats, Capacity: n.maxSeats,
+		Draining: n.draining || n.lifetime.Err() != nil,
+	}
 }
 func validID(s string) bool { _, e := uuid.Parse(s); return e == nil }

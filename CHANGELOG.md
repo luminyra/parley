@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+Update the RTC nodes first, then run `parley migrate` and update the control plane.
+
+### Added
+
+- Move open sessions off an RTC node that has been unreachable for `PARLEY_RTC_LOST_AFTER` (30s by default, 0 disables it) when another node has room. A media epoch keeps the old node from serving a moved session if it comes back.
+- Place rooms on the node with the most free seats and reserve their full capacity. Creating a meeting returns `503 PARLEY_NO_CAPACITY` when no node has room. `PARLEY_RTC_NODE_CAPACITY` overrides the limit a node reports.
+- A managed meeting survives a broken signaling connection. For 20 seconds the node keeps the seat and the media connections, and the web client continues on a new socket without a ticket. Clients opt in when they join; the Apple and Android clients do not yet.
+- `PARLEY_RTC_DRAIN_WAIT` lets a stopping RTC node wait for its rooms to end while it takes no new ones. `POST /v1/status` on the private listener reports the rooms in use. The control plane moves unused rooms to other nodes.
+- A Makefile, a Dockerfile for both services, and CI on pushes and pull requests.
+- `PARLEY_RTC_NODE_KEYS` gives an RTC node a control key of its own. The other nodes keep using `PARLEY_RTC_KEY`.
+- `PARLEY_RTC_TRUSTED_PROXIES` lists the proxies whose forwarded client addresses an RTC node accepts.
+
+### Changed
+
+- Refuse plain HTTP to an RTC node at a public address. Loopback and private addresses still work, also through a name. `PARLEY_RTC_ALLOW_PUBLIC_HTTP=true` restores the old behaviour.
+
+### Fixed
+
+- Call RTC nodes outside database transactions and discard the result if the session changed meanwhile.
+- Give each RTC node its own background workers, backoff and circuit breaker, so that a lost node no longer delays the others.
+- Keep unauthenticated signaling connections out of the seat limit, with their own bounds per node and per client address and a 5 second deadline.
+- Limit the retransmission history of a video subscription to 2 seconds. A room with 900 subscriptions used up a 1.5 GiB node within about a minute.
+
 ## [0.3.0] - 2026-12-30
 
 Released as `v0.3.0`.

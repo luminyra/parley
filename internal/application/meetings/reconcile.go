@@ -3,10 +3,11 @@ package meetings
 import (
 	"context"
 	"errors"
-	"fmt"
+	"slices"
 	"time"
 
 	"github.com/luminyra/parley/internal/domain/meeting"
+	"github.com/luminyra/parley/internal/media"
 )
 
 // ReconcileSessionCmd reconciles one open session against the media node snapshot.
@@ -18,40 +19,119 @@ type ReconcileSessionCmd struct {
 type reconcileSessionHandler struct{ c *Commands }
 
 func (h reconcileSessionHandler) Handle(ctx context.Context, in ReconcileSessionCmd) (struct{}, error) {
-	err := h.c.withSession(ctx, in.AppID, in.SessionID, func(ctx context.Context, ss meeting.Session) error {
+	open := func(ss meeting.Session) error {
 		if ss.Closed {
-			return nil
+			return meeting.ErrSessionEnded
 		}
-		if h.c.Media == nil {
-			return meeting.ErrMediaUnavailable
-		}
-		snap, err := h.c.Media.Snapshot(ctx, ss.ID)
-		if err != nil {
-			return err
-		}
-		at := time.Now().UTC()
-		domSnap := toDomainSnapshot(snap)
-		if ss.IsManaged() {
-			known, err := h.c.Store.ListSessionMembers(ctx, ss.ID)
-			if err != nil {
+		return nil
+	}
+	view, err := h.c.observeRoom(ctx, in.AppID, in.SessionID, open)
+	if err == nil {
+		err = h.c.withSession(ctx, in.AppID, in.SessionID, func(ctx context.Context, ss meeting.Session) error {
+			if err := open(ss); err != nil {
 				return err
 			}
-			plan := meeting.PlanMemberReconcile(ss, known, domSnap, at)
-			for _, uid := range plan.DisconnectUserIDs {
-				if err := h.c.Store.QueueMemberDisconnect(ctx, ss.ID, uid, meeting.MemberLeft); err != nil {
-					return err
-				}
-			}
-			return h.c.Store.SyncPresences(ctx, ss.ID, plan.Presences, at)
+			return h.c.applyRoomView(ctx, ss, view)
+		})
+	}
+	if errors.Is(err, meeting.ErrSessionEnded) {
+		return struct{}{}, nil
+	}
+	return struct{}{}, err
+}
+
+// roomView is a snapshot of the node together with the grants that were in force
+// when it was requested. A grant that changed since then says nothing about the
+// snapshot, so the next check judges it instead.
+type roomView struct {
+	session  meeting.Session
+	members  map[string]meeting.Member
+	guests   map[string]meeting.Guest
+	snapshot meeting.MediaSnapshot
+	at       time.Time
+}
+
+// observeRoom reads the grants in one transaction, then asks the node outside it.
+func (c *Commands) observeRoom(ctx context.Context, appID, sessionID string, ensure func(meeting.Session) error) (roomView, error) {
+	var view roomView
+	err := c.withSession(ctx, appID, sessionID, func(ctx context.Context, ss meeting.Session) (err error) {
+		if err := ensure(ss); err != nil {
+			return err
 		}
-		guests, err := h.c.Store.ListSessionGuests(ctx, ss.ID)
+		view.session = ss
+		if ss.IsManaged() {
+			view.members, err = c.Store.ListSessionMembers(ctx, ss.ID)
+			return err
+		}
+		guests, err := c.Store.ListSessionGuests(ctx, ss.ID)
+		view.guests = make(map[string]meeting.Guest, len(guests))
+		for _, g := range guests {
+			view.guests[g.ID] = g
+		}
+		return err
+	})
+	if err != nil {
+		return roomView{}, err
+	}
+	if c.Media == nil {
+		return roomView{}, meeting.ErrMediaUnavailable
+	}
+	view.at = time.Now().UTC()
+	snap, err := c.Media.Snapshot(ctx, mediaRoom(view.session))
+	if err != nil {
+		return roomView{}, meeting.ErrMediaUnavailable
+	}
+	view.snapshot = toDomainSnapshot(snap)
+	return view, nil
+}
+
+func (c *Commands) applyRoomView(ctx context.Context, ss meeting.Session, view roomView) error {
+	if ss.Epoch != view.session.Epoch {
+		return nil // Moved to another node: the snapshot shows the old one.
+	}
+	if ss.IsManaged() {
+		known, err := c.Store.ListSessionMembers(ctx, ss.ID)
 		if err != nil {
 			return err
 		}
-		plan := meeting.PlanGuestReconcile(ss, guests, domSnap, at)
-		return h.c.Store.ApplyGuestReconcile(ctx, ss.ID, plan, at)
+		plan := meeting.PlanMemberReconcile(ss, known, view.snapshot, view.at)
+		if err := c.queueDisconnects(ctx, view, known, plan.DisconnectUserIDs); err != nil {
+			return err
+		}
+		return c.Store.SyncPresences(ctx, ss.ID, plan.Presences, view.at)
+	}
+	guests, err := c.Store.ListSessionGuests(ctx, ss.ID)
+	if err != nil {
+		return err
+	}
+	plan := meeting.PlanGuestReconcile(ss, guests, view.snapshot, view.at)
+	current := make(map[string]meeting.Guest, len(guests))
+	for _, g := range guests {
+		current[g.ID] = g
+	}
+	plan.DirtyGuestIDs = slices.DeleteFunc(plan.DirtyGuestIDs, func(id string) bool {
+		return ss.AllMuted != view.session.AllMuted || current[id] != view.guests[id]
 	})
-	return struct{}{}, err
+	return c.Store.ApplyGuestReconcile(ctx, ss.ID, plan, view.session.ReadAt, view.at)
+}
+
+// queueDisconnects queues the members whose grant is still the one in view.
+func (c *Commands) queueDisconnects(ctx context.Context, view roomView, known map[string]meeting.Member, userIDs []string) error {
+	for _, uid := range userIDs {
+		if known[uid] != view.members[uid] {
+			continue
+		}
+		var observed int64
+		for _, conn := range view.snapshot.Connections {
+			if conn.Identity == uid {
+				observed = max(observed, conn.Generation)
+			}
+		}
+		if err := c.Store.QueueMemberDisconnect(ctx, view.session.ID, uid, meeting.MemberLeft, observed); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ApplyGuestControlCmd executes one pending media control for an invitation guest.
@@ -64,35 +144,53 @@ type ApplyGuestControlCmd struct {
 type applyGuestControlHandler struct{ c *Commands }
 
 func (h applyGuestControlHandler) Handle(ctx context.Context, in ApplyGuestControlCmd) (struct{}, error) {
-	err := h.c.withSession(ctx, in.AppID, in.SessionID, func(ctx context.Context, ss meeting.Session) error {
+	if h.c.Media == nil {
+		return struct{}{}, meeting.ErrMediaUnavailable
+	}
+	var guest meeting.Guest
+	var plan meeting.GuestMediaPlan
+	var lease time.Time
+	var pending bool
+	var room media.Room
+	err := h.c.withSession(ctx, in.AppID, in.SessionID, func(ctx context.Context, ss meeting.Session) (err error) {
 		if ss.Closed {
 			return nil
 		}
-		g, pending, err := h.c.Store.PendingGuestControl(ctx, ss.ID, in.GuestID)
+		room = mediaRoom(ss)
+		guest, lease, pending, err = h.c.Store.LeaseGuestControl(ctx, ss.ID, in.GuestID)
 		if err != nil || !pending {
 			return err
 		}
-		plan, err := g.PlanMediaApply(ss.AllMuted)
-		if err != nil {
-			return err
-		}
-		if h.c.Media == nil {
-			return meeting.ErrMediaUnavailable
-		}
-		var wait time.Duration
-		switch plan.Operation {
-		case meeting.GuestMediaOpSetMuted:
-			wait, err = h.c.Media.SetGuestMuted(ctx, ss.ID, g.MediaIdentity(), plan.Muted)
-		case meeting.GuestMediaOpRemove:
-			wait, err = h.c.Media.Remove(ctx, ss.ID, g.MediaIdentity())
-		default:
-			return meeting.ErrConflict
-		}
-		if err != nil {
-			return err
-		}
-		return h.c.Store.CompleteGuestControl(ctx, g.ID, plan.NextState, wait)
+		plan, err = guest.PlanMediaApply(ss.AllMuted)
+		return err
 	})
+	if err != nil || !pending {
+		return struct{}{}, err
+	}
+	var wait time.Duration
+	var applyErr error
+	switch plan.Operation {
+	case meeting.GuestMediaOpSetMuted:
+		wait, applyErr = h.c.Media.Mute(ctx, room, guest.MediaIdentity(), plan.Muted)
+	case meeting.GuestMediaOpRemove:
+		wait, applyErr = h.c.Media.Remove(ctx, room, guest.MediaIdentity(), 0)
+	default:
+		return struct{}{}, meeting.ErrConflict
+	}
+	err = h.c.withSession(ctx, in.AppID, in.SessionID, func(ctx context.Context, ss meeting.Session) error {
+		if applyErr == nil && mediaRoom(ss) == room {
+			done, err := h.c.Store.CompleteGuestControl(ctx, guest.ID, lease, plan.NextState, wait)
+			if err != nil || done {
+				return err
+			}
+		}
+		// This call may have reached the node after one that already completed
+		// a newer control. Apply the current state once more.
+		return h.c.Store.RequeueGuestControl(ctx, guest.ID)
+	})
+	if applyErr != nil {
+		return struct{}{}, applyErr
+	}
 	return struct{}{}, err
 }
 
@@ -106,13 +204,7 @@ type ApplyMemberDisconnectCmd struct {
 type applyMemberDisconnectHandler struct{ c *Commands }
 
 func (h applyMemberDisconnectHandler) Handle(ctx context.Context, in ApplyMemberDisconnectCmd) (struct{}, error) {
-	err := h.c.withSession(ctx, in.AppID, in.SessionID, func(ctx context.Context, ss meeting.Session) error {
-		if ss.Closed {
-			return nil
-		}
-		return h.c.applyMemberDisconnectLocked(ctx, ss, in.UserID)
-	})
-	return struct{}{}, err
+	return struct{}{}, h.c.applyMemberDisconnect(ctx, in.AppID, in.SessionID, in.UserID)
 }
 
 // ReconcileSession runs the ReconcileSession command.
@@ -131,72 +223,4 @@ func (c *Commands) ApplyGuestControl(ctx context.Context, appID, sessionID, gues
 func (c *Commands) ApplyMemberDisconnect(ctx context.Context, appID, sessionID, userID string) error {
 	_, err := c.init().applyMemberDisconnect.Handle(ctx, ApplyMemberDisconnectCmd{AppID: appID, SessionID: sessionID, UserID: userID})
 	return err
-}
-
-// RunRoomChecks claims due session checks and reconciles each under its session lock.
-func (c *Commands) RunRoomChecks(ctx context.Context) error {
-	jobs, err := c.Store.ClaimSessionChecks(ctx, 32)
-	if err != nil {
-		return err
-	}
-	var first error
-	for _, j := range jobs {
-		op, cancel := context.WithTimeout(ctx, 6*time.Second)
-		err := c.ReconcileSession(op, j.AppID, j.SessionID)
-		cancel()
-		if err != nil && first == nil {
-			first = fmt.Errorf("session %s: %w", j.SessionID, err)
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-	}
-	return first
-}
-
-// RunGuestControls claims due guest control jobs and applies each under its session lock.
-func (c *Commands) RunGuestControls(ctx context.Context) error {
-	jobs, err := c.Store.ClaimGuestControls(ctx, 64)
-	if err != nil {
-		return err
-	}
-	var first error
-	for _, j := range jobs {
-		op, cancel := context.WithTimeout(ctx, 6*time.Second)
-		err := c.ApplyGuestControl(op, j.AppID, j.SessionID, j.TargetID)
-		cancel()
-		if err != nil && first == nil {
-			first = fmt.Errorf("session %s: %w", j.SessionID, err)
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-	}
-	return first
-}
-
-// RunMemberControls claims due member disconnect jobs and applies each under its session lock.
-func (c *Commands) RunMemberControls(ctx context.Context) error {
-	jobs, err := c.Store.ClaimMemberControls(ctx, 64)
-	if err != nil {
-		return err
-	}
-	var first error
-	for _, j := range jobs {
-		op, cancel := context.WithTimeout(ctx, 6*time.Second)
-		err := c.ApplyMemberDisconnect(op, j.AppID, j.SessionID, j.TargetID)
-		cancel()
-		if err != nil && first == nil {
-			first = err
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-	}
-	return first
-}
-
-// Reconcile runs one pass of room checks, guest controls, and member controls.
-func (c *Commands) Reconcile(ctx context.Context) error {
-	return errors.Join(c.RunRoomChecks(ctx), c.RunGuestControls(ctx), c.RunMemberControls(ctx))
 }

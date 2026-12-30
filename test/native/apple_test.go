@@ -124,7 +124,7 @@ func TestAppleBrowserAudio(t *testing.T) {
 		<-done
 		t.Fatal(ctx.Err())
 	}
-	browser := exec.CommandContext(ctx, chrome, "--headless", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--user-data-dir="+t.TempDir(), web.URL+"/probe")
+	browser := exec.CommandContext(ctx, chrome, "--headless", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--user-data-dir="+chromeProfile(t), web.URL+"/probe")
 	if err := browser.Start(); err != nil {
 		cancel()
 		<-done

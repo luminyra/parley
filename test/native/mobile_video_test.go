@@ -43,7 +43,7 @@ func TestMobileManagedVideo(t *testing.T) {
 		tick := time.NewTicker(100 * time.Millisecond)
 		defer tick.Stop()
 		for {
-			snap, err := client.Snapshot(ctx, sid)
+			snap, err := client.Snapshot(ctx, media.Room{SessionID: sid})
 			if err == nil {
 				for _, p := range snap.Connections {
 					if p.Identity != "member" {
@@ -71,7 +71,7 @@ func TestMobileManagedVideo(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
-	browser := exec.CommandContext(ctx, chrome, "--headless", "--no-first-run", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--user-data-dir="+t.TempDir(), web.URL+"/camera")
+	browser := exec.CommandContext(ctx, chrome, "--headless", "--no-first-run", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--user-data-dir="+chromeProfile(t), web.URL+"/camera")
 	if err := browser.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestMobilePublishesVideo(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
-	browser := exec.CommandContext(ctx, chrome, "--headless", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--user-data-dir="+t.TempDir(), web.URL+"/viewer")
+	browser := exec.CommandContext(ctx, chrome, "--headless", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--user-data-dir="+chromeProfile(t), web.URL+"/viewer")
 	if err := browser.Start(); err != nil {
 		t.Fatal(err)
 	}

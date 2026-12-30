@@ -161,7 +161,7 @@ func TestProbeKeyframeBoundOutboundHeader(t *testing.T) {
 	wrapper := probeTrack{TrackLocal: track, meta: rtc.SubscriptionTrace{Layer: func() string { return target }}, log: log}
 	sink := &capturingProbeStream{}
 	ctx := probeBinding{writer: sink, codec: webrtc.RTPCodecParameters{RTPCodecCapability: caps, PayloadType: 103}}
-	pkt := &rtp.Packet{Header: rtp.Header{Version: 2, SSRC: 12, PayloadType: 96, Timestamp: 43210, SequenceNumber: 512, Marker: true}, Payload: append([]byte{0x10}, probeTestVP8(t)...)}
+	pkt := &rtp.Packet{Version: 2, SSRC: 12, PayloadType: 96, Timestamp: 43210, SequenceNumber: 512, Marker: true, Payload: append([]byte{0x10}, probeTestVP8(t)...)}
 	write := func() {
 		t.Helper()
 		if err := track.WriteRTP(pkt); err != nil {
@@ -223,7 +223,7 @@ func TestProbeKeyframeInterleavedPadding(t *testing.T) {
 
 func TestProbeKeyframeRetention(t *testing.T) {
 	log := keyframeLog{origin: time.Now()}
-	for i := 0; i < 2*probeKeyframeLimit+5; i++ {
+	for i := range 2*probeKeyframeLimit + 5 {
 		log.record(probeKeyframe{RTPTimestamp: uint32(i)})
 	}
 	w := httptest.NewRecorder()

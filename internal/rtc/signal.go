@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/luminyra/seal"
+	"github.com/luminyra/trans"
 	"github.com/pion/rtp"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
@@ -140,14 +141,13 @@ func (n *Node) Public() http.Handler {
 	})
 	mux.HandleFunc("GET "+SignalPath, n.upgrade(n.signal))
 	mux.HandleFunc("GET "+ManagedSignalPath, n.upgrade(n.managedSignal))
-	return mux
+	return trans.TrustProxies(n.trustedProxies...)(mux)
 }
 func onlyAudio(raw string) bool {
 	var s sdp.SessionDescription
 	return s.Unmarshal([]byte(raw)) == nil && len(s.MediaDescriptions) == 1 && s.MediaDescriptions[0].MediaName.Media == "audio"
 }
 func (n *Node) signal(ws *signalConn) {
-	_ = ws.SetReadDeadline(time.Now().Add(12 * time.Second))
 	var offer message
 	if ws.receive(&offer) != nil || offer.Type != "offer" || len(offer.Token) != 43 {
 		return
@@ -185,9 +185,13 @@ func (n *Node) signal(ws *signalConn) {
 		n.mu.Unlock()
 		return
 	}
+	old := r.peers[g.id]
+	if !n.seatLocked(ws, old != nil) {
+		n.mu.Unlock()
+		return
+	}
 	delete(n.tickets, key)
 	delete(r.tickets, g.id)
-	old := r.peers[g.id]
 	if old == nil && len(r.peers) >= r.capacity {
 		n.mu.Unlock()
 		return

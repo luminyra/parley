@@ -1,0 +1,74 @@
+<!doctype html><meta charset="utf-8"><title>Signaling resume probe</title><body>
+<script type="module">
+import {joinMeeting} from '/meeting.js';
+
+const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
+const brush = canvas.getContext('2d'); let hue = 0;
+const timer = setInterval(() => { brush.fillStyle = 'hsl(' + (++hue % 360) + ' 80% 50%)'; brush.fillRect(0,0,320,180); }, 70);
+navigator.mediaDevices.getDisplayMedia = async () => canvas.captureStream(15);
+let connections = 0;
+window.RTCPeerConnection = class extends RTCPeerConnection { constructor(...args) { super(...args); connections++; peers.push(this); } };
+const peers = [];
+const tracks = new Map();
+function receive({source, stream}) {
+  tracks.get(source)?.player.remove(); tracks.delete(source);
+  if (!stream) return;
+  const player = document.createElement(source === 'microphone' ? 'audio' : 'video');
+  player.muted = true; player.autoplay = true; player.srcObject = stream; document.body.append(player);
+  tracks.set(source, {player, track:stream.getTracks()[0]});
+}
+async function count(source) {
+  const item = tracks.get(source); if (!item) return 0;
+  const pc = peers.find(pc => pc.getReceivers().some(r => r.track === item.track));
+  for (const stat of (await pc?.getStats())?.values() ?? []) if (stat.type === 'inbound-rtp') {
+    return source === 'microphone' ? stat.totalSamplesReceived : stat.framesDecoded;
+  }
+  return 0;
+}
+async function until(condition, label) {
+  const end = performance.now() + 10000;
+  while (!await condition()) {
+    if (performance.now() >= end) throw Error(label);
+    await new Promise(r => setTimeout(r, 50));
+  }
+}
+const nodeIDs = async () => Object.values(await (await fetch('/sources')).json()).map(c => c.ID).sort().join();
+let sender, receiver, status;
+try {
+  const {tickets:[a,b]} = await (await fetch('/tickets')).json();
+  const host = await (await fetch('/signal-path')).text();
+  const via = ticket => { const url = new URL(ticket.url); url.host = host; return {...ticket, url:url.href} };
+  const events = [], states = {sender:[], receiver:[]}; let roster = [], emptied = 0;
+  const refreshTicket = () => { throw Object.assign(Error('asked for a new ticket'), {reason:'unauthorized'}) };
+  sender = await joinMeeting({ticket:via(a), refreshTicket, onState:s => states.sender.push(s), onDiagnostic:e => events.push(e)});
+  receiver = await joinMeeting({ticket:via(b), refreshTicket, onState:s => states.receiver.push(s), onDiagnostic:e => events.push(e),
+    onParticipants:p => { roster = p; if (!p.length) emptied++ }, onTrack:receive});
+  await Promise.all(['microphone','camera'].map(s => sender.setSource(s, true)));
+  await until(async () => await count('microphone') > 2 && await count('camera') > 2, 'missing decoded media');
+  const before = {ids:await nodeIDs(), connections, camera:tracks.get('camera').track, microphone:tracks.get('microphone').track};
+
+  // Break both sockets. Media goes on, and a source started meanwhile waits.
+  const cut = performance.now();
+  await fetch('/cut', {method:'POST'});
+  await until(() => states.sender.at(-1) === 'reconnecting' && states.receiver.at(-1) === 'reconnecting', 'break not noticed');
+  const screen = sender.setSource('screen', true);
+  const at = await Promise.all(['microphone','camera'].map(count));
+  await new Promise(r => setTimeout(r, 700));
+  if (states.receiver.at(-1) !== 'reconnecting') throw Error('path came back too early to tell');
+  const during = await Promise.all(['microphone','camera'].map(count));
+  if (!(during[0] > at[0] && during[1] > at[1])) throw Error('media stopped with the socket: ' + JSON.stringify({at, during}));
+  await until(() => events.filter(e => e.type === 'reconnected' && e.resumed).length === 2, 'sockets not resumed: ' + JSON.stringify(states));
+  const resumedMs = Math.round(performance.now() - cut);
+  await screen;
+  await until(async () => await count('screen') > 2, 'source started during the break did not arrive');
+  if (await nodeIDs() !== before.ids) throw Error('the node replaced a participant');
+  if (connections !== before.connections + 2 || tracks.get('camera').track !== before.camera || tracks.get('microphone').track !== before.microphone)
+    throw Error('media connections were rebuilt');
+  if (emptied || roster.length !== 2) throw Error('roster was cleared');
+  await sender.setSource('camera', false);
+  await until(() => !tracks.has('camera'), 'roster changes no longer arrive');
+  status = 'ok ' + JSON.stringify({resumedMs, media:{at, during}});
+} catch (e) { status = e.message }
+finally { receiver?.close(); sender?.close(); clearInterval(timer) }
+await fetch('/report', {method:'POST', body:status});
+</script></body>

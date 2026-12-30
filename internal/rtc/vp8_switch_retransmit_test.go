@@ -12,7 +12,7 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-// Bind a real static track to the same default interceptor chain as the node.
+// Bind a real static track to the same interceptor chain as the node.
 // Only the negotiated transport and the network writer are test doubles.
 type retransmitBinding struct {
 	webrtc.TrackLocalContext
@@ -38,8 +38,8 @@ func (b retransmitBinding) WriteRTP(h *rtp.Header, p []byte) (int, error) {
 func TestVP8SwitchRetransmitsOriginalMappedPayload(t *testing.T) {
 	for _, mode := range []string{"nack", "rtx"} {
 		t.Run(mode, func(t *testing.T) {
-			reg := &interceptor.Registry{}
-			if err := webrtc.RegisterDefaultInterceptors(&webrtc.MediaEngine{}, reg); err != nil {
+			reg, err := newInterceptors(&webrtc.MediaEngine{})
+			if err != nil {
 				t.Fatal(err)
 			}
 			chain, err := reg.Build(t.Name())

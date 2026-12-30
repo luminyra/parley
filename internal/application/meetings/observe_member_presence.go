@@ -2,7 +2,6 @@ package meetings
 
 import (
 	"context"
-	"time"
 
 	"github.com/luminyra/parley/internal/domain/meeting"
 )
@@ -30,30 +29,27 @@ func (h observeMemberPresenceHandler) Handle(ctx context.Context, in ObserveMemb
 		return meeting.MemberPresenceSnapshot{}, meeting.ErrNotFound
 	}
 	var out meeting.MemberPresenceSnapshot
+	view, err := h.c.observeRoom(ctx, in.AppID, sid, meeting.Session.EnsureOpenManaged)
+	if err != nil {
+		return out, err
+	}
 	err = h.c.withSession(ctx, in.AppID, sid, func(ctx context.Context, ss meeting.Session) error {
 		if err := ss.EnsureOpenManaged(); err != nil {
 			return err
 		}
-		if h.c.Media == nil {
-			return meeting.ErrMediaUnavailable
-		}
-		at := time.Now().UTC()
-		snap, err := h.c.Media.Snapshot(ctx, ss.ID)
-		if err != nil {
-			return meeting.ErrMediaUnavailable
+		if ss.Epoch != view.session.Epoch {
+			return meeting.ErrMediaUnavailable // Moved: the snapshot shows the old node.
 		}
 		known, err := h.c.Store.ListSessionMembers(ctx, ss.ID)
 		if err != nil {
 			return err
 		}
-		plan, err := meeting.PlanMemberPresence(ss, known, toDomainSnapshot(snap), at)
+		plan, err := meeting.PlanMemberPresence(ss, known, view.snapshot, view.at)
 		if err != nil {
 			return err
 		}
-		for _, uid := range plan.DisconnectUserIDs {
-			if err := h.c.Store.QueueMemberDisconnect(ctx, ss.ID, uid, meeting.MemberLeft); err != nil {
-				return err
-			}
+		if err := h.c.queueDisconnects(ctx, view, known, plan.DisconnectUserIDs); err != nil {
+			return err
 		}
 		out = plan.Snapshot
 		return h.c.Store.RenewManagedSession(ctx, ss.ID)

@@ -109,27 +109,33 @@ func (s *Store) UpdateGuestModeration(ctx context.Context, guestID string, state
 	return err
 }
 
-func (s *Store) PendingGuestControl(ctx context.Context, sessionID, guestID string) (meeting.Guest, bool, error) {
-	var g meeting.Guest
-	g.ID = guestID
+// LeaseGuestControl reserves a pending control for one media call. The new
+// apply_after identifies the lease: any later change to the control replaces it.
+func (s *Store) LeaseGuestControl(ctx context.Context, sessionID, guestID string) (meeting.Guest, time.Time, bool, error) {
+	g := meeting.Guest{ID: guestID, Pending: true}
 	var state string
-	err := s.q(ctx).QueryRow(ctx, `SELECT state,muted FROM parley_guests WHERE id=$1 AND session_id=$2 AND apply_after IS NOT NULL`, guestID, sessionID).Scan(&state, &g.Muted)
+	var lease time.Time
+	err := s.q(ctx).QueryRow(ctx, `UPDATE parley_guests SET apply_after=clock_timestamp()+interval '5 seconds' WHERE id=$1 AND session_id=$2 AND apply_after IS NOT NULL RETURNING state,muted,apply_after`, guestID, sessionID).Scan(&state, &g.Muted, &lease)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return meeting.Guest{}, false, nil
+		return meeting.Guest{}, time.Time{}, false, nil
 	}
 	if err != nil {
-		return meeting.Guest{}, false, err
+		return meeting.Guest{}, time.Time{}, false, err
 	}
 	g.State = meeting.GuestState(state)
-	g.Pending = true
-	return g, true, nil
+	return g, lease, true, nil
 }
 
-func (s *Store) CompleteGuestControl(ctx context.Context, guestID string, state meeting.GuestState, ticketWait time.Duration) error {
-	_, err := s.q(ctx).Exec(
+func (s *Store) CompleteGuestControl(ctx context.Context, guestID string, lease time.Time, state meeting.GuestState, ticketWait time.Duration) (bool, error) {
+	tag, err := s.q(ctx).Exec(
 		ctx,
-		`UPDATE parley_guests SET state=$2,apply_after=NULL,ticket_after=CASE WHEN $3::float8>0 THEN clock_timestamp()+$3::float8*interval '1 second' ELSE ticket_after END WHERE id=$1`,
-		guestID, string(state), ticketWait.Seconds(),
+		`UPDATE parley_guests SET state=$3,apply_after=NULL,ticket_after=CASE WHEN $4::float8>0 THEN clock_timestamp()+$4::float8*interval '1 second' ELSE ticket_after END WHERE id=$1 AND apply_after=$2`,
+		guestID, lease, string(state), ticketWait.Seconds(),
 	)
+	return tag.RowsAffected() > 0, err
+}
+
+func (s *Store) RequeueGuestControl(ctx context.Context, guestID string) error {
+	_, err := s.q(ctx).Exec(ctx, `UPDATE parley_guests SET apply_after=now() WHERE id=$1 AND apply_after IS NULL`, guestID)
 	return err
 }

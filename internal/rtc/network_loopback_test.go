@@ -82,7 +82,7 @@ func TestSharedPortLifecycle(t *testing.T) {
 	}
 	for range 2 {
 		count := 0
-		for _, line := range strings.Split(sharedSDP(t, n.api), "\n") {
+		for line := range strings.SplitSeq(sharedSDP(t, n.api), "\n") {
 			if strings.HasPrefix(line, "a=candidate:") {
 				fields := strings.Fields(line)
 				if fields[4] != "127.0.0.1" || fields[5] != strconv.Itoa(int(cfg.UDPPort)) {
@@ -147,7 +147,7 @@ func TestSharedPortAdvertisedIP(t *testing.T) {
 	settings.SetICEUDPMux(mux)
 	sdp := sharedSDP(t, webrtc.NewAPI(webrtc.WithSettingEngine(settings)))
 	seen := map[string]bool{}
-	for _, line := range strings.Split(sdp, "\n") {
+	for line := range strings.SplitSeq(sdp, "\n") {
 		if strings.HasPrefix(line, "a=candidate:") {
 			fields := strings.Fields(line)
 			if fields[5] != strconv.Itoa(port) {

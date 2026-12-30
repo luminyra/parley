@@ -63,7 +63,7 @@ func TestManagedPaddingBudget(t *testing.T) {
 	if len(out) != 1 || out[0] != p || out[0].Header.PaddingSize != 97 || out[0].PaddingSize != 97 {
 		t.Fatal("padded media changed")
 	}
-	for _, empty := range []*rtp.Packet{{Header: rtp.Header{Padding: true}}, {PaddingSize: 12}} {
+	for _, empty := range []*rtp.Packet{{Padding: true}, {PaddingSize: 12}} {
 		if out, _, _ := s.push("high", empty); len(out) != 0 {
 			t.Fatal("invalid empty payload passed as padding")
 		}

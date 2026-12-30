@@ -16,7 +16,7 @@ func TestCongestedMicrophoneKeepsRecentAudio(t *testing.T) {
 		pub.changeListener(sub, true)
 	}
 	for seq := uint16(1); seq <= 10; seq++ {
-		pub.relayPacket(&rtp.Packet{Header: rtp.Header{SequenceNumber: seq}}, "")
+		pub.relayPacket(&rtp.Packet{SequenceNumber: seq}, "")
 		if got := (<-fast.packets).SequenceNumber; got != seq {
 			t.Fatalf("healthy subscriber received %d, want %d", got, seq)
 		}
@@ -41,7 +41,7 @@ func TestRelayPacketOwnsQueuedData(t *testing.T) {
 	stopped, disconnected := add(true, true), add(false, false)
 	full.packets <- nil
 	full.packets <- nil
-	in := &rtp.Packet{Header: rtp.Header{Version: 2, CSRC: []uint32{42}, SequenceNumber: 1, Timestamp: 960}, Payload: []byte{10, 11, 12}}
+	in := &rtp.Packet{Version: 2, CSRC: []uint32{42}, SequenceNumber: 1, Timestamp: 960, Payload: []byte{10, 11, 12}}
 	if err := in.SetExtension(1, []byte{0x81}); err != nil {
 		t.Fatal(err)
 	}

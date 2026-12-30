@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 )
 
 type fakeStore struct {
+	mu       sync.Mutex // jobs of one pass run concurrently
 	apps     map[string][]byte
 	maxOpen  map[string]int
 	sessions map[string]meeting.Session
@@ -104,7 +106,7 @@ func (f *fakeStore) CountOpenSessions(_ context.Context, _ string) (int, error) 
 	}
 	return n, nil
 }
-func (f *fakeStore) InsertSession(_ context.Context, appID string, spec meeting.CreateSessionSpec) (meeting.Session, error) {
+func (f *fakeStore) InsertSession(_ context.Context, appID string, spec meeting.CreateSessionSpec, node string) (meeting.Session, error) {
 	ss := meeting.Session{
 		ID:        uuid.NewString(),
 		MeetingID: uuid.NewString(),
@@ -112,6 +114,7 @@ func (f *fakeStore) InsertSession(_ context.Context, appID string, spec meeting.
 		Title:     spec.Title,
 		Capacity:  spec.Capacity,
 		MediaKind: spec.MediaKind,
+		Node:      node,
 	}
 	f.sessions[ss.ID] = ss
 	f.reqIndex[appID+":"+spec.RequestID] = ss.ID
@@ -133,11 +136,17 @@ func (f *fakeStore) MarkSessionEnded(_ context.Context, sessionID string) error 
 	f.ended[sessionID] = true
 	return nil
 }
-func (f *fakeStore) IsSessionCleaned(_ context.Context, sessionID string) (bool, error) {
-	return f.cleaned[sessionID], nil
+func (f *fakeStore) LeaseSessionCleanup(_ context.Context, sessionID string) (meeting.CleanupJob, bool, error) {
+	return meeting.CleanupJob{SessionID: sessionID}, f.ended[sessionID] && !f.cleaned[sessionID], nil
 }
-func (f *fakeStore) MarkSessionCleaned(_ context.Context, sessionID string) error {
-	f.cleaned[sessionID] = true
+func (f *fakeStore) CompleteSessionCleanup(_ context.Context, job meeting.CleanupJob) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleaned[job.SessionID] = true
+	return nil
+}
+func (f *fakeStore) RequeueSessionCleanup(_ context.Context, sessionID string) error {
+	f.cleaned[sessionID] = false
 	return nil
 }
 func (f *fakeStore) UpdateSessionAllMuted(_ context.Context, sessionID string, allMuted bool) error {
@@ -148,11 +157,33 @@ func (f *fakeStore) UpdateSessionAllMuted(_ context.Context, sessionID string, a
 }
 func (f *fakeStore) RenewManagedSession(_ context.Context, _ string) error { return nil }
 func (f *fakeStore) ExpireOverdueSessions(_ context.Context) error         { return nil }
-func (f *fakeStore) UncleanedEndedSessions(_ context.Context, _ int) ([]string, error) {
-	var out []string
+func (f *fakeStore) PlaceRoom(_ context.Context, nodes []string, _ int, _ *meeting.Session) (string, error) {
+	return nodes[0], nil
+}
+func (f *fakeStore) RecordNodeStatus(context.Context, string, *media.NodeStatus) error { return nil }
+func (f *fakeStore) IsNodeLost(context.Context, string, time.Duration) (bool, error) {
+	return false, nil
+}
+func (f *fakeStore) NodesInUse(context.Context) ([]string, error) { return nil, nil }
+func (f *fakeStore) OpenSessionsOn(context.Context, string, int) ([]meeting.ReconcileJob, error) {
+	return nil, nil
+}
+func (f *fakeStore) MoveSession(context.Context, meeting.Session, string) error  { return nil }
+func (f *fakeStore) ExpireMovedRooms(context.Context) error                      { return nil }
+func (f *fakeStore) CompleteMovedRoom(context.Context, meeting.CleanupJob) error { return nil }
+func (f *fakeStore) ClaimMovedRooms(context.Context, string, int) ([]meeting.CleanupJob, error) {
+	return nil, nil
+}
+func (f *fakeStore) NodesWithWork(_ context.Context, _ meeting.WorkKind) ([]string, error) {
+	return []string{"default"}, nil
+}
+func (f *fakeStore) ClaimSessionCleanups(_ context.Context, _ string, _ int) ([]meeting.CleanupJob, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []meeting.CleanupJob
 	for id := range f.ended {
 		if !f.cleaned[id] {
-			out = append(out, id)
+			out = append(out, meeting.CleanupJob{SessionID: id})
 		}
 	}
 	return out, nil
@@ -217,17 +248,18 @@ func (f *fakeStore) UpdateGuestModeration(_ context.Context, guestID string, sta
 	f.guests[guestID] = g
 	return nil
 }
-func (f *fakeStore) PendingGuestControl(_ context.Context, _, guestID string) (meeting.Guest, bool, error) {
+func (f *fakeStore) LeaseGuestControl(_ context.Context, _, guestID string) (meeting.Guest, time.Time, bool, error) {
 	g, ok := f.guests[guestID]
-	return g, ok && g.Pending, nil
+	return g, time.Time{}, ok && g.Pending, nil
 }
-func (f *fakeStore) CompleteGuestControl(_ context.Context, guestID string, state meeting.GuestState, _ time.Duration) error {
+func (f *fakeStore) CompleteGuestControl(_ context.Context, guestID string, _ time.Time, state meeting.GuestState, _ time.Duration) (bool, error) {
 	g := f.guests[guestID]
 	g.State, g.Pending = state, false
 	f.guests[guestID] = g
-	return nil
+	return true, nil
 }
-func (f *fakeStore) ApplyGuestReconcile(_ context.Context, _ string, _ meeting.GuestReconcilePlan, _ time.Time) error {
+func (f *fakeStore) RequeueGuestControl(_ context.Context, _ string) error { return nil }
+func (f *fakeStore) ApplyGuestReconcile(_ context.Context, _ string, _ meeting.GuestReconcilePlan, _, _ time.Time) error {
 	return nil
 }
 func (f *fakeStore) Member(_ context.Context, _, _ string) (meeting.Member, bool, error) {
@@ -236,7 +268,7 @@ func (f *fakeStore) Member(_ context.Context, _, _ string) (meeting.Member, bool
 func (f *fakeStore) CountOccupiedNonOwnerMembers(_ context.Context, _, _ string) (int, error) {
 	return 0, nil
 }
-func (f *fakeStore) ActivateMember(_ context.Context, _, _ string) (int64, error) { return 1, nil }
+func (f *fakeStore) ActivateMember(_ context.Context, _, _ string, _ int64) error { return nil }
 func (f *fakeStore) IsMemberAuthorized(_ context.Context, _, _ string, _ int64) (bool, error) {
 	return false, nil
 }
@@ -244,25 +276,25 @@ func (f *fakeStore) IsMemberActive(_ context.Context, _, _ string) (bool, error)
 func (f *fakeStore) ListSessionMembers(_ context.Context, _ string) (map[string]meeting.Member, error) {
 	return map[string]meeting.Member{}, nil
 }
-func (f *fakeStore) QueueMemberDisconnect(_ context.Context, _, _ string, _ meeting.MemberState) error {
+func (f *fakeStore) QueueMemberDisconnect(_ context.Context, _, _ string, _ meeting.MemberState, _ int64) error {
 	return nil
 }
-func (f *fakeStore) IsMemberDisconnectPending(_ context.Context, _, _ string) (bool, error) {
-	return false, nil
+func (f *fakeStore) LeaseMemberDisconnect(_ context.Context, _, _ string) (int64, bool, error) {
+	return 0, false, nil
 }
-func (f *fakeStore) CompleteMemberDisconnect(_ context.Context, _, _ string, _ time.Duration) error {
+func (f *fakeStore) CompleteMemberDisconnect(_ context.Context, _, _ string, _ int64, _ time.Duration) error {
 	return nil
 }
 func (f *fakeStore) SyncPresences(_ context.Context, _ string, _ []meeting.ObservedPresence, _ time.Time) error {
 	return nil
 }
-func (f *fakeStore) ClaimSessionChecks(_ context.Context, _ int) ([]meeting.ReconcileJob, error) {
+func (f *fakeStore) ClaimSessionChecks(_ context.Context, _ string, _ int) ([]meeting.ReconcileJob, error) {
 	return nil, nil
 }
-func (f *fakeStore) ClaimGuestControls(_ context.Context, _ int) ([]meeting.ReconcileJob, error) {
+func (f *fakeStore) ClaimGuestControls(_ context.Context, _ string, _ int) ([]meeting.ReconcileJob, error) {
 	return nil, nil
 }
-func (f *fakeStore) ClaimMemberControls(_ context.Context, _ int) ([]meeting.ReconcileJob, error) {
+func (f *fakeStore) ClaimMemberControls(_ context.Context, _ string, _ int) ([]meeting.ReconcileJob, error) {
 	return nil, nil
 }
 func (f *fakeStore) SessionHasPerson(_ context.Context, _, _, _ string) (bool, error) {
@@ -286,12 +318,8 @@ func (f *fakeStore) SessionExists(_ context.Context, _, sessionID string) (bool,
 func (f *fakeStore) SessionPeople(_ context.Context, _, _ string, _, _ int) (meeting.AdminPeoplePage, error) {
 	return meeting.AdminPeoplePage{People: []meeting.RoomPerson{}}, nil
 }
-func (f *fakeStore) SessionClosed(_ context.Context, _, sessionID string) (bool, error) {
-	ss, ok := f.sessions[sessionID]
-	if !ok {
-		return false, meeting.ErrNotFound
-	}
-	return ss.Closed || f.ended[sessionID], nil
+func (f *fakeStore) SessionByID(ctx context.Context, appID, sessionID string) (meeting.Session, error) {
+	return f.LockSession(ctx, appID, sessionID)
 }
 
 type unavailableMedia struct {
@@ -303,18 +331,22 @@ func (m *unavailableMedia) Issue(_ context.Context, j media.Join) (media.Ticket,
 	m.got = j
 	return media.Ticket{}, media.ErrUnavailable
 }
-func (m *unavailableMedia) Snapshot(_ context.Context, _ string) (media.Snapshot, error) {
+func (m *unavailableMedia) Snapshot(context.Context, media.Room) (media.Snapshot, error) {
 	return media.Snapshot{}, media.ErrUnavailable
 }
-func (m *unavailableMedia) SetGuestMuted(_ context.Context, _, _ string, _ bool) (time.Duration, error) {
+func (m *unavailableMedia) Mute(context.Context, media.Room, string, bool) (time.Duration, error) {
 	return 0, nil
 }
-func (m *unavailableMedia) Remove(_ context.Context, _, _ string) (time.Duration, error) {
+func (m *unavailableMedia) Remove(context.Context, media.Room, string, int64) (time.Duration, error) {
 	return 0, nil
 }
-func (m *unavailableMedia) Close(_ context.Context, id string) error {
-	m.closed = append(m.closed, id)
+func (m *unavailableMedia) Close(_ context.Context, r media.Room) error {
+	m.closed = append(m.closed, r.SessionID)
 	return nil
+}
+func (m *unavailableMedia) Leave(context.Context, media.Room) error { return nil }
+func (m *unavailableMedia) Status(context.Context, string) (media.NodeStatus, error) {
+	return media.NodeStatus{}, media.ErrUnavailable
 }
 
 func TestIssueMediaIntentThroughCommands(t *testing.T) {
@@ -341,7 +373,7 @@ func TestIssueMediaIntentThroughCommands(t *testing.T) {
 			intent = ss.GuestJoinIntent(meeting.Guest{ID: "g", Name: "name", Muted: tc.muted})
 			intent.Identity = "identity"
 		}
-		_, err := cmds.signTicket(t.Context(), ss, intent)
+		_, err := cmds.signTicket(t.Context(), intent)
 		if !errors.Is(err, meeting.ErrMediaUnavailable) {
 			t.Fatalf("error=%v, want ErrMediaUnavailable", err)
 		}
@@ -430,5 +462,24 @@ func TestSnapshotPreservesSubscriptionLayer(t *testing.T) {
 		if got[i].Layer != want.Layer {
 			t.Errorf("%s layer = %q, want %q", want.Source, got[i].Layer, want.Layer)
 		}
+	}
+}
+
+// foreignMedia signs tickets for a media server other than parley-rtc.
+type foreignMedia struct {
+	unavailableMedia
+	ticket media.Ticket
+}
+
+func (m *foreignMedia) Issue(context.Context, media.Join) (media.Ticket, error) { return m.ticket, nil }
+
+func TestTicketIsOpaque(t *testing.T) {
+	store := newFakeStore()
+	ss := meeting.Session{ID: uuid.NewString(), OwnerID: "owner", Capacity: 2, MediaKind: meeting.MediaKindVideo}
+	store.sessions[ss.ID] = ss
+	m := &foreignMedia{ticket: media.Ticket{Protocol: "other.v7", URL: "https://media.example/join", Token: "opaque", Role: "host", ExpiresAt: time.Now().Add(time.Minute)}}
+	got, err := (&Commands{Store: store, Media: m}).IssueMemberTicket(t.Context(), IssueMemberTicketCmd{AppID: "app", SessionID: ss.ID, UserID: "owner"})
+	if err != nil || got != m.ticket {
+		t.Fatalf("ticket changed on its way to the client: %+v, %v", got, err)
 	}
 }

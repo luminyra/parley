@@ -232,8 +232,8 @@ func (s *vp8Switch) translate(p *rtp.Packet, cut bool, dst *rtp.Packet) *rtp.Pac
 		}
 		size := len(b) + delta
 		if dst != nil && size <= receiveMTU+1 {
-			// Current packets are written one at a time. Pion copies the payload
-			// into its NACK cache before WriteRTP returns. Allow a wider PictureID.
+			// Current packets are written one at a time. The NACK history
+			// copies the payload before WriteRTP returns. Allow a wider PictureID.
 			if s.rewriteBuf == nil {
 				s.rewriteBuf = make([]byte, receiveMTU+1)
 			}

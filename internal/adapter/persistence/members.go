@@ -33,14 +33,13 @@ func (s *Store) CountOccupiedNonOwnerMembers(ctx context.Context, sessionID, own
 	return n, err
 }
 
-func (s *Store) ActivateMember(ctx context.Context, sessionID, userID string) (int64, error) {
-	var generation int64
-	err := s.q(ctx).QueryRow(
+func (s *Store) ActivateMember(ctx context.Context, sessionID, userID string, generation int64) error {
+	_, err := s.q(ctx).Exec(
 		ctx,
-		`INSERT INTO parley_members(session_id,user_id,state) VALUES($1,$2,'active') ON CONFLICT(session_id,user_id) DO UPDATE SET state='active',generation=parley_members.generation+1 RETURNING generation`,
-		sessionID, userID,
-	).Scan(&generation)
-	return generation, err
+		`INSERT INTO parley_members(session_id,user_id,state,generation) VALUES($1,$2,'active',$3) ON CONFLICT(session_id,user_id) DO UPDATE SET state='active',generation=excluded.generation WHERE parley_members.state<>'active'`,
+		sessionID, userID, generation,
+	)
+	return err
 }
 
 func (s *Store) IsMemberAuthorized(ctx context.Context, sessionID, userID string, generation int64) (bool, error) {
@@ -82,27 +81,34 @@ func (s *Store) ListSessionMembers(ctx context.Context, sessionID string) (map[s
 	return out, rows.Err()
 }
 
-func (s *Store) QueueMemberDisconnect(ctx context.Context, sessionID, userID string, state meeting.MemberState) error {
+// QueueMemberDisconnect raises the member's generation to one observed on the
+// node, so that removing up to that generation reaches the observed connection.
+func (s *Store) QueueMemberDisconnect(ctx context.Context, sessionID, userID string, state meeting.MemberState, observed int64) error {
 	_, err := s.q(ctx).Exec(
 		ctx,
-		`INSERT INTO parley_members(session_id,user_id,state,disconnect_pending) VALUES($1,$2,$3,true)
- ON CONFLICT(session_id,user_id) DO UPDATE SET state=CASE WHEN parley_members.state='removed' THEN 'removed' ELSE excluded.state END,disconnect_pending=true`,
-		sessionID, userID, string(state),
+		`INSERT INTO parley_members(session_id,user_id,state,disconnect_pending,generation) VALUES($1,$2,$3,true,GREATEST(1,$4::bigint))
+ ON CONFLICT(session_id,user_id) DO UPDATE SET state=CASE WHEN parley_members.state='removed' THEN 'removed' ELSE excluded.state END,disconnect_pending=true,generation=GREATEST(parley_members.generation,$4::bigint)`,
+		sessionID, userID, string(state), observed,
 	)
 	return err
 }
 
-func (s *Store) IsMemberDisconnectPending(ctx context.Context, sessionID, userID string) (bool, error) {
-	var pending bool
-	err := s.q(ctx).QueryRow(ctx, `SELECT disconnect_pending FROM parley_members WHERE session_id=$1 AND user_id=$2`, sessionID, userID).Scan(&pending)
-	return pending, mapErr(err)
+// LeaseMemberDisconnect reserves a pending disconnect for one media call and
+// returns the newest generation it covers.
+func (s *Store) LeaseMemberDisconnect(ctx context.Context, sessionID, userID string) (int64, bool, error) {
+	var generation int64
+	err := s.q(ctx).QueryRow(ctx, `UPDATE parley_members SET apply_after=clock_timestamp()+interval '5 seconds' WHERE session_id=$1 AND user_id=$2 AND disconnect_pending RETURNING generation`, sessionID, userID).Scan(&generation)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	return generation, err == nil, err
 }
 
-func (s *Store) CompleteMemberDisconnect(ctx context.Context, sessionID, userID string, ticketWait time.Duration) error {
+func (s *Store) CompleteMemberDisconnect(ctx context.Context, sessionID, userID string, generation int64, ticketWait time.Duration) error {
 	_, err := s.q(ctx).Exec(
 		ctx,
-		`UPDATE parley_members SET disconnect_pending=false,ticket_after=GREATEST(ticket_after,clock_timestamp()+$3::float8*interval '1 second') WHERE session_id=$1 AND user_id=$2`,
-		sessionID, userID, ticketWait.Seconds(),
+		`UPDATE parley_members SET disconnect_pending=false,ticket_after=GREATEST(ticket_after,clock_timestamp()+$4::float8*interval '1 second') WHERE session_id=$1 AND user_id=$2 AND generation=$3 AND disconnect_pending`,
+		sessionID, userID, generation, ticketWait.Seconds(),
 	)
 	return err
 }

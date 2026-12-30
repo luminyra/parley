@@ -18,6 +18,10 @@ type wireMessage struct {
 	First            *firstMediaReport    `json:"first,omitempty"`
 	Type             string               `json:"type"`
 	Token            string               `json:"token,omitempty"`
+	Resumable        bool                 `json:"resumable,omitempty"` // join: the client can resume
+	Resume           string               `json:"resume,omitempty"`    // joined: the token to do so
+	ResumeMS         int64                `json:"resumeMs,omitempty"`  // joined: how long it works after a break
+	Pipes            []string             `json:"pipes,omitzero"`      // resume, resumed: media connections still held
 	ID               string               `json:"id,omitempty"`
 	Identity         string               `json:"identity,omitempty"`
 	SID              string               `json:"sid,omitempty"`
@@ -79,7 +83,7 @@ func (p *managedPeer) emit(m wireMessage) {
 
 func (p *managedPeer) interrupt() {
 	p.failed.Store(true)
-	_ = p.ws.SetReadDeadline(time.Now())
+	_ = p.ws.Load().SetReadDeadline(time.Now())
 }
 func (r *managedRoom) stateLocked() wireMessage {
 	if r.roster != nil {
@@ -113,12 +117,18 @@ func (p *managedPeer) send(m wireMessage) error {
 		return net.ErrClosed
 	default:
 	}
-	return p.ws.send(m)
+	return p.ws.Load().send(m)
 }
 func (n *Node) managedSignal(ws *signalConn) {
-	_ = ws.SetReadDeadline(time.Now().Add(10 * time.Second))
 	var join wireMessage
-	if ws.receive(&join) != nil || join.Type != "join" {
+	if ws.receive(&join) != nil {
+		return
+	}
+	if join.Type == "resume" {
+		n.resume(ws, join)
+		return
+	}
+	if join.Type != "join" {
 		return
 	}
 	p := n.admit(ws, join.Token)
@@ -132,8 +142,21 @@ func (n *Node) managedSignal(ws *signalConn) {
 		n.mu.Unlock()
 		c.finish(n, "")
 		p.workers.Wait()
+		select {
+		case link := <-p.next: // It came too late.
+			close(link.done)
+		default:
+		}
 	}()
-	if p.send(wireMessage{Type: "joined", VideoLayers: true, LayerSwitch: true, ReceptionReports: true, Identity: p.grant.Identity, SID: p.sid}) != nil {
+	joined := wireMessage{Type: "joined", VideoLayers: true, LayerSwitch: true, ReceptionReports: true, Identity: p.grant.Identity, SID: p.sid}
+	if join.Resumable {
+		n.mu.Lock()
+		if p.room.peers[p.grant.Identity] == p {
+			joined.Resume, joined.ResumeMS = n.resumableLocked(p), n.resumeGrace.Milliseconds()
+		}
+		n.mu.Unlock()
+	}
+	if p.send(joined) != nil {
 		return
 	}
 	n.mu.Lock()
@@ -149,11 +172,36 @@ func (n *Node) managedSignal(ws *signalConn) {
 	if p.send(initial) != nil {
 		return
 	}
-	p.workers.Go(func() {
+	for lost := n.serveManaged(p, ws); lost; {
+		link := n.awaitResume(p)
+		if link == nil {
+			return
+		}
+		// If the new socket broke as well, the client can try another.
+		lost = !n.attach(p, link) || n.serveManaged(p, link.ws)
+		close(link.done)
+	}
+}
+
+// serveManaged exchanges messages over one socket until it ends. It reports
+// whether the connection broke, rather than the client or the node ending it.
+func (n *Node) serveManaged(p *managedPeer, ws *signalConn) (lost bool) {
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	defer func() {
+		if lost {
+			_ = ws.Close() // Also interrupts the writer.
+		}
+		close(stop)
+		<-stopped
+	}()
+	go func() {
+		defer close(stopped)
 		for {
 			var m wireMessage
 			select {
 			case <-p.done:
+				return
+			case <-stop:
 				return
 			case <-p.changed:
 				n.mu.Lock()
@@ -166,26 +214,26 @@ func (n *Node) managedSignal(ws *signalConn) {
 				return
 			}
 		}
-	})
+	}()
 	for {
 		_ = ws.SetReadDeadline(time.Now().Add(90 * time.Second))
 		if p.failed.Load() {
-			return
+			return true
 		}
 		var m wireMessage
-		if ws.receive(&m) != nil {
-			return
+		if err := ws.receive(&m); err != nil {
+			return broken(err)
 		}
 		switch m.Type {
 		case "ping":
 			p.emit(wireMessage{Type: "pong"})
 		case "leave":
-			return
+			return false
 		case "first-media":
 			n.recordFirst(p, m.ID, m.First)
 		case "publish", "subscribe", "drop", "set-layer":
 			if _, err := uuid.Parse(m.ID); err != nil || len(m.ID) != 36 {
-				return
+				return false
 			}
 			if m.Type == "set-layer" {
 				if m.Request != 0 {
@@ -205,7 +253,7 @@ func (n *Node) managedSignal(ws *signalConn) {
 			}
 			n.offer(p, m)
 		default:
-			return
+			return false
 		}
 	}
 }

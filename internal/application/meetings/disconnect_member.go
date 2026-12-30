@@ -4,10 +4,11 @@ import (
 	"context"
 
 	"github.com/luminyra/parley/internal/domain/meeting"
+	"github.com/luminyra/parley/internal/media"
 )
 
 // DisconnectMemberCmd commits a managed member's leave or removal before
-// contacting the media node in a second locked phase.
+// contacting the media node.
 type DisconnectMemberCmd struct {
 	AppID     string
 	SessionID string
@@ -38,35 +39,48 @@ func (h disconnectMemberHandler) Handle(ctx context.Context, in DisconnectMember
 		if err := ss.EnsureOpenManaged(); err != nil {
 			return err
 		}
-		return h.c.Store.QueueMemberDisconnect(ctx, ss.ID, in.UserID, in.State)
+		return h.c.Store.QueueMemberDisconnect(ctx, ss.ID, in.UserID, in.State, 0)
 	})
 	if err != nil {
 		return AppliedResult{}, err
 	}
-	// Phase 2: apply the disconnect on the media node under the same session lock.
-	err = h.c.withSession(ctx, in.AppID, sid, func(ctx context.Context, ss meeting.Session) error {
-		return h.c.applyMemberDisconnectLocked(ctx, ss, in.UserID)
-	})
-	if err != nil {
+	// Phase 2: apply it on the media node. The worker retries after a failure.
+	if err := h.c.applyMemberDisconnect(ctx, in.AppID, sid, in.UserID); err != nil {
 		return AppliedResult{}, err
 	}
 	return AppliedResult{Applied: true}, nil
 }
 
-func (c *Commands) applyMemberDisconnectLocked(ctx context.Context, ss meeting.Session, userID string) error {
-	pending, err := c.Store.IsMemberDisconnectPending(ctx, ss.ID, userID)
+// applyMemberDisconnect removes a member up to the generation that was disconnected.
+// Repeating it is harmless: the node keeps a newer connection of the same member.
+func (c *Commands) applyMemberDisconnect(ctx context.Context, appID, sessionID, userID string) error {
+	if c.Media == nil {
+		return meeting.ErrMediaUnavailable
+	}
+	var room media.Room
+	var generation int64
+	var pending bool
+	err := c.withSession(ctx, appID, sessionID, func(ctx context.Context, ss meeting.Session) (err error) {
+		if ss.Closed {
+			return nil
+		}
+		room = mediaRoom(ss)
+		generation, pending, err = c.Store.LeaseMemberDisconnect(ctx, ss.ID, userID)
+		return err
+	})
 	if err != nil || !pending {
 		return err
 	}
-	m, ok := c.memberMedia()
-	if !ok {
-		return meeting.ErrMediaUnavailable
-	}
-	wait, err := m.RemoveMember(ctx, ss.ID, userID)
+	wait, err := c.Media.Remove(ctx, room, userID, generation)
 	if err != nil {
 		return meeting.ErrMediaUnavailable
 	}
-	return c.Store.CompleteMemberDisconnect(ctx, ss.ID, userID, wait)
+	return c.withSession(ctx, appID, sessionID, func(ctx context.Context, ss meeting.Session) error {
+		if mediaRoom(ss) != room {
+			return meeting.ErrMediaUnavailable // Moved: disconnect it there too.
+		}
+		return c.Store.CompleteMemberDisconnect(ctx, ss.ID, userID, generation, wait)
+	})
 }
 
 // DisconnectMember runs the DisconnectMember command.

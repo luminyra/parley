@@ -10,6 +10,7 @@ require (
 	github.com/luminyra/cask/postgres v0.2.0
 	github.com/luminyra/conf v0.7.0
 	github.com/luminyra/parley/api v0.1.0
+	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/seal v0.11.0
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/trans v0.9.0
@@ -46,7 +47,6 @@ require (
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/hail v0.10.0 // indirect
 	github.com/luminyra/memo v0.7.0 // indirect
-	github.com/luminyra/resil v0.8.1 // indirect
 	github.com/luminyra/rx v0.3.3 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
 	github.com/luminyra/trans/rest v0.7.1 // indirect

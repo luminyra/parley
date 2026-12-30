@@ -41,13 +41,13 @@ func TestSnapshotSingleObject(t *testing.T) {
 		{live + " {}", trans.ErrTrailingJSON},
 		{live + "!", trans.ErrTrailingJSON},
 	} {
-		got, err := replyClient(t, 200, tc.body).Snapshot(t.Context(), "sample")
+		got, err := replyClient(t, 200, tc.body).Snapshot(t.Context(), media.Room{SessionID: "sample"})
 		if !errors.Is(err, tc.err) || got.Exists || got.Connections != nil {
 			t.Errorf("body %q returned %+v, %v", tc.body, got, err)
 		}
 	}
 	body := live + strings.Repeat(" ", maxSnapshotBytes+1-len(live))
-	got, err := replyClient(t, 200, body).Snapshot(t.Context(), "sample")
+	got, err := replyClient(t, 200, body).Snapshot(t.Context(), media.Room{SessionID: "sample"})
 	if e, ok := errors.AsType[*http.MaxBytesError](err); !ok || e.Limit != maxSnapshotBytes || got.Exists || got.Connections != nil {
 		t.Fatalf("oversized snapshot: %+v, %v", got, err)
 	}
@@ -71,7 +71,7 @@ func TestLargeManagedSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := replyClient(t, 200, string(body)+"\n").Snapshot(t.Context(), "sample")
+	got, err := replyClient(t, 200, string(body)+"\n").Snapshot(t.Context(), media.Room{SessionID: "sample"})
 	if err != nil || !got.Exists || len(got.Connections) != 100 || len(got.Connections[99].Subscriptions) != 39 {
 		t.Fatalf("snapshot of %d bytes: got %d peers, %v", len(body), len(got.Connections), err)
 	}
@@ -104,10 +104,10 @@ func TestIssueSingleTicket(t *testing.T) {
 }
 
 func TestCommandResponseStatus(t *testing.T) {
-	if err := replyClient(t, 200, "").Close(t.Context(), "sample"); err != nil {
+	if err := replyClient(t, 200, "").Close(t.Context(), media.Room{SessionID: "sample"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := replyClient(t, 409, "conflict").Close(t.Context(), "sample"); err == nil || err.Error() != "RTC /v1/close: HTTP 409" {
+	if err := replyClient(t, 409, "conflict").Close(t.Context(), media.Room{SessionID: "sample"}); err == nil || err.Error() != "RTC /v1/close: HTTP 409" {
 		t.Fatalf("command conflict: %v", err)
 	}
 }

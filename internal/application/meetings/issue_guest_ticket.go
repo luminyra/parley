@@ -26,36 +26,32 @@ func (h issueGuestTicketHandler) Handle(ctx context.Context, in IssueGuestTicket
 	if err != nil {
 		return GuestTicketResult{}, err
 	}
-	var out GuestTicketResult
-	err = h.c.withSession(ctx, appID, sid, func(ctx context.Context, ss meeting.Session) error {
+	// A microphone ban that changed while the node signed also reads as syncing.
+	state := "syncing"
+	ticket, issued, err := h.c.issueTicket(ctx, appID, sid, func(ctx context.Context, ss meeting.Session) (meeting.JoinIntent, bool, error) {
 		if ss.Closed {
-			return meeting.ErrSessionEnded
+			return meeting.JoinIntent{}, false, meeting.ErrSessionEnded
 		}
 		g, err := h.c.Store.GuestByCredentialForTicket(ctx, ss.ID, credHash)
 		if err != nil {
-			return err
+			return meeting.JoinIntent{}, false, err
 		}
 		decision, err := g.EvaluateTicket()
 		if err != nil {
-			return err
+			return meeting.JoinIntent{}, false, err
 		}
-		switch decision {
-		case meeting.TicketWaiting:
-			out = GuestTicketResult{State: "waiting"}
-			return nil
-		case meeting.TicketSyncing:
-			out = GuestTicketResult{State: "syncing"}
-			return nil
-		default:
-			t, err := h.c.signTicket(ctx, ss, ss.GuestJoinIntent(g))
-			if err != nil {
-				return err
-			}
-			out = GuestTicketResult{Ticket: &t}
-			return nil
+		if decision == meeting.TicketWaiting {
+			state = "waiting"
 		}
-	})
-	return out, err
+		return ss.GuestJoinIntent(g), decision == meeting.TicketIssue, nil
+	}, nil)
+	if err != nil {
+		return GuestTicketResult{}, err
+	}
+	if !issued {
+		return GuestTicketResult{State: state}, nil
+	}
+	return GuestTicketResult{Ticket: &ticket}, nil
 }
 
 // IssueGuestTicket runs the IssueGuestTicket command.

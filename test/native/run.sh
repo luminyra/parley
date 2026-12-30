@@ -15,4 +15,4 @@ go build -o "$work/parley-rtc" ./cmd/parley-rtc;wait "$build"
 pw=$(openssl rand -hex 24);pg=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD="$pw" postgres:18-alpine)
 export PARLEY_TEST_DATABASE="postgres://postgres:$pw@$(docker port "$pg" 5432/tcp)/postgres?sslmode=disable"
 for _ in $(seq 1 50);do docker exec "$pg" pg_isready -q -h 127.0.0.1 && break;sleep .3;done
-go test -v -count=1 -timeout=5m ./test/native
+go test -v -count=1 -timeout=10m "$@" ./test/native
