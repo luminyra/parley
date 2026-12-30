@@ -7,7 +7,7 @@ Go 1.27+。模块为 `github.com/luminyra/parley/sdk`（包名 `parley`）；请
 安装带版本标签的 SDK 时，Go 会自动解析对应的 API 模块。
 
 ```sh
-go get github.com/luminyra/parley/sdk@v0.1.1
+go get github.com/luminyra/parley/sdk@latest
 ```
 
 如需联调本地源码，可在消费方的 `go.mod` 中将两个模块指向同一份 checkout。依赖模块的 `replace` 不会被继承。

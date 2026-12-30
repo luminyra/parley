@@ -25,6 +25,14 @@ Update the RTC nodes first, then run `parley migrate` and update the control pla
 - Keep unauthenticated signaling connections out of the seat limit, with their own bounds per node and per client address and a 5 second deadline.
 - Limit the retransmission history of a video subscription to 2 seconds. A room with 900 subscriptions used up a 1.5 GiB node within about a minute.
 
+## [sdk 0.2.0] - 2026-12-31
+
+Released as `sdk/v0.2.0`.
+
+### Added
+
+- sdk: `sdk/admin` calls parley's operator API with the operator's Ward access token: overview, sessions, people and presence, links between room identities and Ward users, and enrollment.
+
 ## [0.3.0] - 2026-12-30
 
 Released as `v0.3.0`.
