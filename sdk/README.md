@@ -4,15 +4,18 @@ Go 1.27+。模块为 `github.com/luminyra/parley/sdk`（包名 `parley`）；请
 
 ## 接入
 
-未发布首版时，先从含本次改动的本地源码接入。在**消费方**的 `go.mod` 指向同一份 checkout 的两个模块（依赖自己的 `replace` 不会被继承）：
+安装带版本标签的 SDK 时，Go 会自动解析对应的 API 模块。
+
+```sh
+go get github.com/luminyra/parley/sdk@v0.1.1
+```
+
+如需联调本地源码，可在消费方的 `go.mod` 中将两个模块指向同一份 checkout。依赖模块的 `replace` 不会被继承。
 
 ```sh
 go mod edit -replace github.com/luminyra/parley/sdk=/absolute/path/to/parley/sdk
 go mod edit -replace github.com/luminyra/parley/api=/absolute/path/to/parley/api
-go get github.com/luminyra/parley/sdk@v0.1.0
 ```
-
-版本发布后只需要最后一行，不需要 `replace`。当前并无正式 `sdk/v0.1.0`、`api/v0.1.0` 标签。
 
 ```go
 import (
@@ -55,3 +58,7 @@ func create(ctx context.Context, client *parley.Client, requestID, verifiedOwner
 - `GOWORK=off go test ./...` 在 `api/`、`sdk/` 分别运行；服务端使用仓库根模块。协议源和生成命令见 [api](../api/README.md)。
 - 在仓库根运行 `./test/sdk/run.sh`：临时 Go 文件代理、全新消费者和模块缓存、临时 PostgreSQL、真实 `parley`、`parley-rtc` 和 TLS 监听。消费者的 `go.mod` 不含 `replace`。需要 Go、Docker、Python 3、支持 `-addext` 的 OpenSSL。
 - 对外发布分两步：先发布协议模块 `api/vX.Y.Z`；根模块和 SDK 指向已发布的 API，移除本地 `replace`、执行 `go mod tidy` 并用无 workspace 的消费者复验，再发布 `sdk/vX.Y.Z`。根 `vX.Y.Z` 用于服务/SwiftPM，**不会**替代两个 Go 子模块标签。这个仓库的测试不打远端标签，也不上传包。
+
+## 运营后台
+
+当前源码另提供 [admin 子包](admin/README.md)，支持按 Ward 操作员身份查询授权应用、开通应用、查看会话与在线状态、维护参与者绑定。请分开保管运营令牌和业务端密钥。
