@@ -1,4 +1,4 @@
-module github.com/luminyra/parley/sdk
+module github.com/luminyra/parley/sdk/go
 
 go 1.27
 

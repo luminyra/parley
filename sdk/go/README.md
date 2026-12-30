@@ -1,19 +1,19 @@
 # Parley Go SDK · 仅限可信业务后端
 
-Go 1.27+。模块为 `github.com/luminyra/parley/sdk`（包名 `parley`）；请求和响应来自独立的 `github.com/luminyra/parley/api/gen/go/parley/v1`。业务项目不需要 Parley 服务端、数据库驱动或 WebRTC。
+Go 1.27+。模块为 `github.com/luminyra/parley/sdk/go`（包名 `parley`）；请求和响应来自独立的 `github.com/luminyra/parley/api/gen/go/parley/v1`。业务项目不需要 Parley 服务端、数据库驱动或 WebRTC。
 
 ## 接入
 
 安装带版本标签的 SDK 时，Go 会自动解析对应的 API 模块。
 
 ```sh
-go get github.com/luminyra/parley/sdk@latest
+go get github.com/luminyra/parley/sdk/go@latest
 ```
 
 如需联调本地源码，可在消费方的 `go.mod` 中将两个模块指向同一份 checkout。依赖模块的 `replace` 不会被继承。
 
 ```sh
-go mod edit -replace github.com/luminyra/parley/sdk=/absolute/path/to/parley/sdk
+go mod edit -replace github.com/luminyra/parley/sdk/go=/absolute/path/to/parley/sdk
 go mod edit -replace github.com/luminyra/parley/api=/absolute/path/to/parley/api
 ```
 
@@ -23,7 +23,7 @@ import (
     "time"
 
     pb "github.com/luminyra/parley/api/gen/go/parley/v1"
-    "github.com/luminyra/parley/sdk"
+    "github.com/luminyra/parley/sdk/go"
 )
 
 // key 从业务后端的密钥配置读取；verifiedOwner 来自服务端鉴权结果。

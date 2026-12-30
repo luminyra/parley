@@ -43,7 +43,7 @@ mkdir "$work/consumer"
 cp test/sdk/testdata/consumer_test.go sdk/go.sum "$work/consumer/"
 cd "$work/consumer"
 go mod init example.invalid/customer >/dev/null
-go mod edit -require=github.com/luminyra/parley/sdk@v0.1.0
+go mod edit -require=github.com/luminyra/parley/sdk/go@v0.1.0
 export GOMODCACHE="$work/gomod" GOPROXY="file://$work/proxy,file://$cache" GOSUMDB=off GONOPROXY=none GOVCS="*:off"
 go mod tidy
 go list -tags parley_sdk_consumer -deps -test . >"$work/packages"

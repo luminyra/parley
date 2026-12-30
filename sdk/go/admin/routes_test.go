@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/luminyra/parley/sdk/admin"
+	"github.com/luminyra/parley/sdk/go/admin"
 )
 
 func result(_ any, err error) error { return err }

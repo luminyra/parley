@@ -9,7 +9,7 @@ import (
 	"time"
 
 	pb "github.com/luminyra/parley/api/gen/go/parley/v1"
-	"github.com/luminyra/parley/sdk"
+	"github.com/luminyra/parley/sdk/go"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/luminyra/parley/sdk/admin"
+	"github.com/luminyra/parley/sdk/go/admin"
 )
 
 const operatorToken = "test.ward.token"

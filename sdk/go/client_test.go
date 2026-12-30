@@ -8,7 +8,7 @@ import (
 	"time"
 
 	pb "github.com/luminyra/parley/api/gen/go/parley/v1"
-	"github.com/luminyra/parley/sdk"
+	"github.com/luminyra/parley/sdk/go"
 )
 
 func TestDialValidatesConfigWithoutEchoingKey(t *testing.T) {

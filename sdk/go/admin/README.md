@@ -1,6 +1,6 @@
 # Parley 运营接口
 
-可信控制台后端导入 `github.com/luminyra/parley/sdk/admin`。每次请求传入当前操作员的 Ward 访问令牌，服务端校验受众、`parley_admin` 角色和应用授权。使用 HTTPS 源地址，本地测试可使用回环 HTTP。
+可信控制台后端导入 `github.com/luminyra/parley/sdk/go/admin`。每次请求传入当前操作员的 Ward 访问令牌，服务端校验受众、`parley_admin` 角色和应用授权。使用 HTTPS 源地址，本地测试可使用回环 HTTP。
 
 ```go
 c, err := admin.New(origin)
