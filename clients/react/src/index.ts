@@ -17,3 +17,8 @@ export {
   type MeetingTicket, type MeetingTrack, type VideoLayer, type VideoLayerPreference,
 } from './meeting.ts'
 export { MeetingCall, type MeetingCallProps } from './meeting-call.tsx'
+
+export {
+  getMediaPermissionState, listMediaDevices, requestMedia, stopMediaStream, switchMediaDevice,
+  type MediaDeviceKind, type MediaPermissionState, type MeetingCaptureSource, type ParleyMediaDevice,
+} from './media.ts'
