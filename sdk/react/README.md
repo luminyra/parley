@@ -175,3 +175,7 @@ v2 的组件、订阅状态与分层兼容性由单测覆盖。仓库的 test/na
 入会时设置 `autoSubscribe = false`。成员列表或可见范围变化后，把完整成员列表、本人 identity、可见成员的 identity 集合和上次已应用的轨道 ID 集合传入 `planMeetingSubscriptions`。始终保留远端音频和屏幕共享，只接收可见成员的摄像头。用 `setSubscription(id, enabled)` 先执行 `unsubscribe`，再执行 `subscribe`。成功后保存 `desired`，切换会议或身份时清空。此方法只计算变化，不申请设备权限。
 
 从 `@luminyra/parley-react/media` 导入 `watchMediaDevices(onChange, onError, signal?)`，订阅初始设备列表和热插拔。卸载时调用返回的函数或中止 signal。`await setAudioOutput(audio, deviceId)` 返回 false 表示只能使用系统输出，权限拒绝会抛出异常，省略设备 ID 可切回默认输出。
+
+## 许可证
+
+[MIT](LICENSE)

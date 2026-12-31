@@ -9,6 +9,7 @@ Released as `sdk/react/v0.1.1`.
 ### Added
 
 - The React package is on npm: `npm install @luminyra/parley-react`.
+- Parley is under the MIT license.
 
 ## [0.4.1] - 2026-12-31
 

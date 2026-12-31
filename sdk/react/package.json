@@ -9,6 +9,7 @@
     "url": "git+https://github.com/luminyra/parley.git",
     "directory": "sdk/react"
   },
+  "license": "MIT",
   "keywords": [
     "parley",
     "webrtc",
