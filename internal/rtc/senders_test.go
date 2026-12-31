@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -157,6 +158,36 @@ func TestPacketFilter(t *testing.T) {
 	expect(false, check, stranger)
 	expect(true, check, peer)
 	expect(true, media, netip.MustParseAddrPort("[2001:db8::1]:1000"))
+}
+
+// Strangers do not use up the checks of the peer, nor do checks hold up its media.
+func TestPacketFilterLimitsChecks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			f        packetFilter
+			check    = []byte{0, 1, 0, 0}
+			peer     = netip.MustParseAddrPort("192.0.2.1:5000")
+			stranger = netip.MustParseAddrPort("192.0.2.2:5000")
+		)
+		f.sendingTo(peer)
+		for range 2 {
+			for _, from := range []netip.AddrPort{stranger, peer} {
+				admitted := 0
+				for range 2 * maxChecks {
+					if f.admits(check, from) {
+						admitted++
+					}
+				}
+				if admitted != maxChecks {
+					t.Fatalf("%d checks from %s, want %d", admitted, from, maxChecks)
+				}
+			}
+			if !f.admits([]byte{0x80, 111, 0, 1, 1, 2, 3, 4}, peer) {
+				t.Fatal("media held up")
+			}
+			time.Sleep(time.Second)
+		}
+	})
 }
 
 // Nobody reads the connection, as when a flood keeps ICE busy.

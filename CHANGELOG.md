@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.4.3] - 2027-01-01
+
+Released as `v0.4.3`.
+
+### Fixed
+
+- Limit the STUN packets that each media connection handles to 2000 a second from its peer, and as many from addresses not seen before. A participant could keep a CPU core busy with them.
+
 ## [0.4.2] - 2027-01-01
 
 Released as `v0.4.2`.

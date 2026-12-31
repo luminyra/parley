@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/pion/ice/v4"
 	"github.com/pion/transport/v5"
@@ -27,6 +28,15 @@ const (
 
 	// maxQueuedPackets holds the burst of a large keyframe.
 	maxQueuedPackets = 512
+
+	// maxChecks is how many STUN packets a second ICE gets to see from the peer of
+	// a connection, and again from addresses it does not know yet. Browsers send a
+	// check every 20 to 50 ms while they connect and fewer later. ICE computes an
+	// HMAC for each packet and answers it, so without a limit a flood keeps a CPU
+	// busy. It is far above what a client needs, because the limit comes before
+	// authentication: whoever forges packets has to send many times as much to
+	// crowd out the client's own checks.
+	maxChecks = 2000
 )
 
 // packetFilter limits what the peer of one connection makes Pion keep. It sees
@@ -39,6 +49,22 @@ type packetFilter struct {
 	// SRTCP keeps a replay window for every sender until the connection closes,
 	// whether or not the packet belongs to a stream.
 	senders map[uint32]struct{}
+	// STUN of the peer's addresses, and of those that ICE has not sent to.
+	checks, newChecks perSecond
+}
+
+// perSecond counts events, up to a limit in each second.
+type perSecond struct {
+	since time.Time
+	count int
+}
+
+func (s *perSecond) allow(now time.Time, limit int) bool {
+	if now.Sub(s.since) >= time.Second {
+		*s = perSecond{since: now}
+	}
+	s.count++
+	return s.count <= limit
 }
 
 func addressKey(a netip.AddrPort) netip.AddrPort {
@@ -67,7 +93,10 @@ func (f *packetFilter) admits(p []byte, from netip.AddrPort) bool {
 	defer f.mu.Unlock()
 	if _, ok := f.addresses[from]; !ok {
 		// Media only follows a completed check, so this has to be a new one.
-		return p[0] <= 3 && len(f.addresses) < maxAddresses
+		return p[0] <= 3 && len(f.addresses) < maxAddresses && f.newChecks.allow(time.Now(), maxChecks)
+	}
+	if p[0] <= 3 {
+		return f.checks.allow(time.Now(), maxChecks)
 	}
 	if len(p) < 8 || p[0]>>6 != 2 || p[1] < 192 || p[1] > 223 {
 		return true
