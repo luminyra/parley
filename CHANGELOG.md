@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-31
+
+Released as `v0.4.1`.
+
 ### Fixed
 
 - Limit the RTP and RTCP streams of each media connection, in calls and managed meetings, and close a connection that exceeds them. RTCP from more than 32 senders on one connection is ignored. Unread media is buffered up to 256 KiB per stream instead of 1 MB.
