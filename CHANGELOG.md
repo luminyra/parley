@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2027-01-01
+
+Released as `v0.4.2`.
+
 ### Fixed
 
 - Bound the packets that a media connection has waiting on the shared port of `PARLEY_RTC_UDP_PORT` to 512, or 256 KiB.
