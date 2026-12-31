@@ -25,14 +25,14 @@ const (
 	rtcpBuffer   = 32 << 10
 )
 
-// streamLimit counts the streams and RTCP senders of one connection.
+// streamLimit counts the streams of one connection and filters its packets.
 type streamLimit struct {
 	mediaBuffer int
 	exceeded    func()      // called once, on its own goroutine, and closes the connection
 	closed      func() bool // whether it did
 	rtp, rtcp   atomic.Int32
 	closing     atomic.Bool
-	senders     rtcpSenders
+	filter      packetFilter
 }
 
 func (l *streamLimit) buffer(kind packetio.BufferPacketType, _ uint32) io.ReadWriteCloser {
@@ -84,7 +84,7 @@ func (n *Node) connect(l *streamLimit) (pc *webrtc.PeerConnection, err error) {
 	l.closed = func() bool { return pc.SignalingState() == webrtc.SignalingStateClosed }
 	settings := n.settings
 	settings.BufferFactory = l.buffer
-	if err := l.senders.configure(&settings, n.mux); err != nil {
+	if err := l.filter.configure(&settings, n.mux); err != nil {
 		return nil, err
 	}
 	api := webrtc.NewAPI(webrtc.WithSettingEngine(settings), webrtc.WithMediaEngine(n.media), webrtc.WithInterceptorRegistry(n.interceptors))

@@ -75,6 +75,13 @@ func localOffer(t *testing.T, pc *webrtc.PeerConnection) string {
 
 func answerOffer(t *testing.T, server, client *webrtc.PeerConnection) {
 	t.Helper()
+	if err := client.SetRemoteDescription(acceptOffer(t, server, client)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func acceptOffer(t *testing.T, server, client *webrtc.PeerConnection) webrtc.SessionDescription {
+	t.Helper()
 	if err := server.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: localOffer(t, client)}); err != nil {
 		t.Fatal(err)
 	}
@@ -87,9 +94,7 @@ func answerOffer(t *testing.T, server, client *webrtc.PeerConnection) {
 		t.Fatal(err)
 	}
 	<-gathered
-	if err := client.SetRemoteDescription(*server.LocalDescription()); err != nil {
-		t.Fatal(err)
-	}
+	return *server.LocalDescription()
 }
 
 func eventually(t *testing.T, what string, check func() bool) {
@@ -209,8 +214,11 @@ func TestManagedConnectionStreamLimit(t *testing.T) {
 	if pub.stopped.Load() {
 		t.Fatal("a subscriber closed the publication")
 	}
-	for ssrc := range uint32(2000) {
-		track.send(1000+ssrc, 1)
+	// So few more that the RTCP streams that come with them stay within their limit.
+	for seq := range uint16(3) {
+		for ssrc := range uint32(maxRTPStreams - 7) {
+			track.send(1000+ssrc, seq+1)
+		}
 	}
 	closed(host, pub)
 

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Bound the packets that a media connection has waiting on the shared port of `PARLEY_RTC_UDP_PORT` to 512, or 256 KiB.
+- Without a shared port, RTCP from other addresses no longer counts toward a connection's limit of 32 senders. It could keep the client's own RTCP from being read.
+- Limit each media connection to 256 remote addresses. New addresses beyond that are ignored.
+
 ## [sdk/react 0.1.1] - 2026-12-31
 
 Released as `sdk/react/v0.1.1`.
