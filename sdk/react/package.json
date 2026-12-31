@@ -1,7 +1,14 @@
 {
   "name": "@luminyra/parley-react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Native Parley voice and multiparty video meeting components for React and Electron",
+  "homepage": "https://luminyra.dev/docs/parley/",
+  "bugs": "https://github.com/luminyra/parley/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luminyra/parley.git",
+    "directory": "sdk/react"
+  },
   "keywords": [
     "parley",
     "webrtc",
@@ -10,13 +17,6 @@
     "react",
     "electron"
   ],
-  "homepage": "https://luminyra.dev/docs/parley/",
-  "bugs": "https://github.com/luminyra/parley/issues",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/luminyra/parley.git",
-    "directory": "sdk/react"
-  },
   "type": "module",
   "sideEffects": [
     "**/*.css"

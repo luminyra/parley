@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [sdk/react 0.1.1] - 2026-12-31
+
+Released as `sdk/react/v0.1.1`.
+
+### Added
+
+- The React package is on npm: `npm install @luminyra/parley-react`.
+
 ## [0.4.1] - 2026-12-31
 
 Released as `v0.4.1`.

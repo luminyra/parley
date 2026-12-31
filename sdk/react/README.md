@@ -4,22 +4,6 @@
 
 ## 安装
 
-还没有发布到 npm。先在 Parley 仓库里打包（需要 Node 22 和 pnpm）：
-
-```sh
-cd sdk/react
-pnpm install
-pnpm pack          # 生成 luminyra-parley-react-0.1.0.tgz
-```
-
-再到你的工程里安装这个文件：
-
-```sh
-npm install /path/to/parley/sdk/react/luminyra-parley-react-0.1.0.tgz
-```
-
-发布后才能从 npm 安装：
-
 ```sh
 npm install @luminyra/parley-react
 ```
