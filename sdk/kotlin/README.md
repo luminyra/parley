@@ -157,8 +157,8 @@ screenGrant.launch(projection.createScreenCaptureIntent())
 - 服务声明和 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PROJECTION` 权限由库 manifest 合并，不需要宿主再声明。仅需普通语音、视频的宿主可用 manifest merger 的 `tools:node="remove"` 移除 `dev.luminyra.parley.voice.ProjectionService` 及未使用的投屏权限。已有自有投屏服务仍可通过 `publish(MeetingSource.Screen, MeetingCapture { … })` 对接；使用自有采集器时由宿主处理授权和系统停止回调。
 
 - 根据 `state.participants` 渲染成员和来源，远端音轨自动播放。对视频轨先用共享 EGL 初始化 `SurfaceViewRenderer`，然后调用 `meeting.setVideoSink(track.id, renderer)`。本地预览用 `setLocalVideoSink(MeetingSource.Camera, renderer)`。销毁视图前先传 `null` 解绑，再调用 `renderer.release()`。
-- 人多时可将 `autoSubscribe` 设为 `false`，按需 `subscribe(track.id)`，也可 `subscribe(track.id, false)` 停止某个订阅。`state.receiving` 和 `state.publishing` 表示已完成 SDP 协商，不能据此判断一定收到了媒体包。
-- 新节点声明支持分层时，横屏或竖屏采集尺寸达到 480×270 的摄像头和共享屏幕发布原尺寸高层和宽高减半的低层。低层最多 10 帧/秒，最高 320 kbit/s。小图、音频及旧节点仍使用单层发布。
+- 人多时可将 `autoSubscribe` 设为 `false`，按需 `subscribe(track.id)`，也可 `subscribe(track.id, false)` 停止某个订阅。`state.speaking` 是正在说话的人的 sid，含自己，仅在有人收集 `state` 时测量。`state.receiving` 和 `state.publishing` 表示已完成 SDP 协商，不能据此判断一定收到了媒体包。
+- 新节点声明支持分层时，横屏或竖屏采集尺寸达到 480×270 的摄像头和共享屏幕发布原尺寸高层和宽高减半的低层。低层最高 320 kbit/s，两层使用相同的最大帧率，由内置的 VP8 编码器编码，不用手机的硬件编码器。小图、音频及旧节点仍使用单层发布。
 - 双层视频默认从高层开始，SDK 每秒读取该轨的接收统计。连续两个窗口出现至少 8% 的丢包或停帧时，切到低层。摄像头已经播放过却不再解码，或完全收不到包，都计为停帧。静止的共享屏幕只在统计报告冻结时计为停帧。低层连续八窗健康解码后尝试回到高层。探高协商失败或高层再次受损时回低，下次需连续 16、最多 32 个健康窗再试。高层稳定八窗后恢复初始阈值。单层来源沿用原视频，不运行选层监控。
 - 用 `meeting.subscribe(track.id, MeetingVideoLayer.Low)` 锁定一条轨，也可以指定高层。锁定期间不自动调整，调用 `meeting.subscribe(track.id, null)` 恢复自动。用 `meeting.preferredVideoLayer(track.id)` 查手动偏好，用 `meeting.state.value.receivingLayers` 查协商实际接收层。每次切层只重建本轨连接。以同一身份重连保留手动偏好，自动统计重新开始；取消订阅、原轨消失、身份变更和离会后清除选择。
 - 信令在线时，暂时断开媒体连接有 8 秒恢复时间。远端轨连接失败或节点返回连接超时时，会分别等待 0.5、1、2 秒重建订阅。连续连接满 10 秒后恢复三次重试额度，重建后沿用已绑定的渲染目标。协商时遇到节点繁忙可复用尚未收到答复的 offer，最多尝试五次。取消订阅、轨从名单消失或会话结束后停止重试。额度耗尽后会报告媒体错误，宿主可先取消再显式订阅。

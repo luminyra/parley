@@ -7,6 +7,8 @@ import Foundation
     let source: MeetingSource
     let remoteID: String?
     var layer: MeetingVideoLayer?
+    /// 这条连接传的是谁的声音或画面。
+    var sid: String?
     let observer = PeerObserver()
     private let ice: VoiceICE
     let pc: RTCPeerConnection
@@ -79,6 +81,18 @@ import Foundation
                 result.resume(returning: .init(packets: packets.int64Value, lost: lost.int64Value, frames: frames.int64Value,
                                                freezes: (row.values["freezeCount"] as? NSNumber)?.int64Value ?? 0, ssrc: row.id,
                                                freezeDuration: (row.values["totalFreezesDuration"] as? NSNumber)?.doubleValue ?? 0))
+            }
+        }
+    }
+
+    /// WebRTC 自己量的音量，0 到 1。发送端看采集，接收端看解码。
+    func audioLevel() async -> Double {
+        await withCheckedContinuation { result in
+            pc.statistics { report in
+                let row = report.statistics.values.first {
+                    ($0.type == "inbound-rtp" || $0.type == "media-source") && $0.values["kind"] as? String == "audio"
+                }
+                result.resume(returning: (row?.values["audioLevel"] as? NSNumber)?.doubleValue ?? 0)
             }
         }
     }

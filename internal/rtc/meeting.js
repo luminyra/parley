@@ -6,6 +6,9 @@ const terminal = new Set(['closed', 'removed', 'ended', 'replaced', 'unauthorize
 // Close code for giving up on a socket while the call goes on.
 const abandoned = 4000;
 const aborted = () => new DOMException('Operation cancelled', 'AbortError');
+// How loud a microphone counts as speech, on WebRTC's scale from 0 to 1, and
+// how long a voice stays on after its last loud reading, in milliseconds.
+const speechLevel = 0.02, speechHold = 700;
 const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
 
 function deferred() {
@@ -70,6 +73,17 @@ function captureUntilCancelled(source, signal) {
   });
 }
 
+// WebRTC measures the level of every microphone it sends or plays. Browsers
+// that do not report it never make anybody speak.
+async function audioLevel(pc) {
+  try {
+    for (const s of (await pc.getStats()).values()) {
+      if ((s.type === 'inbound-rtp' || s.type === 'media-source') && s.kind === 'audio') return s.audioLevel ?? 0;
+    }
+  } catch { /* The connection is closing. */ }
+  return 0;
+}
+
 function attempt(ticket, options, subscriptions) {
   const url = signalURL(ticket);
   const ready = deferred(), ended = deferred();
@@ -79,6 +93,8 @@ function attempt(ticket, options, subscriptions) {
   const queueFor = source => source === 'microphone' ? audioQueue : videoQueue;
   const {autoSubscribe, overrides, preferences} = subscriptions;
   const adaptive = new Map(), confirmed = new Map();
+  const voices = new Map(); // Who is speaking: sid to the time of the last loud reading.
+  let listening = false;
   let tracks = new Map(), self, complete = false, heartbeat, lastMessage = Date.now();
   // A node that supports it lets a call whose socket broke continue on a new one.
   // Until then nothing is sent: resumed() makes up for it.
@@ -168,6 +184,34 @@ function attempt(ticket, options, subscriptions) {
     } finally { op.monitoring = false }
   }
 
+  // One loop reads all microphones, and only while there are any and the caller
+  // wants to know. It slows down in large calls.
+  async function listen() {
+    if (listening || !options.onSpeaking) return;
+    listening = true;
+    try {
+      while (!complete) {
+        const microphones = [...operations.values()].filter(op => op.source === 'microphone' && op.established);
+        if (!microphones.length) return;
+        const levels = await Promise.all(microphones.map(op =>
+          Promise.race([audioLevel(op.pc), pause(1000, op.abort.signal)])));
+        if (complete) return;
+        const now = performance.now();
+        let changed = false;
+        for (const [i, op] of microphones.entries()) {
+          if (operations.get(op.id) !== op || op.pc.connectionState !== 'connected') continue;
+          if (levels[i] > speechLevel) { changed ||= !voices.has(op.sid); voices.set(op.sid, now) }
+          else if (now - voices.get(op.sid) >= speechHold) changed = voices.delete(op.sid);
+        }
+        if (changed) options.onSpeaking([...voices.keys()]);
+        await new Promise(next => setTimeout(next, Math.max(250, 25 * microphones.length)));
+      }
+    } finally { listening = false }
+  }
+  function silence(op) {
+    if (op.source === 'microphone' && voices.delete(op.sid)) options.onSpeaking([...voices.keys()]);
+  }
+
   function drop(op, notify, error = aborted()) {
     if (operations.get(op.id) !== op) return;
     operations.delete(op.id);
@@ -181,6 +225,7 @@ function attempt(ticket, options, subscriptions) {
     op.pc?.close(); op.answer.reject(error);
     if (op.publishing) options.onLocalTrack?.({source:op.source, stream:null});
     else if (op.stream) options.onTrack?.({identity:op.identity, source:op.source, id:op.track, stream:null});
+    silence(op);
   }
 
   function finish(reason) {
@@ -189,13 +234,14 @@ function attempt(ticket, options, subscriptions) {
     audioQueue.clear(); videoQueue.clear(); tracks = new Map();
     for (const timer of backoff.values()) clearTimeout(timer);
     backoff.clear(); failed.clear(); ws?.close();
+    if (voices.size) { voices.clear(); options.onSpeaking([]) }
     for (const op of operations.values()) drop(op, false);
     options.onParticipants?.([]);
     ready.resolve(false); ended.resolve(reason);
   }
 
   function newOperation(publishing, source, track, identity) {
-    const op = {id:crypto.randomUUID(), started:performance.now(), publishing, source, track, identity, abort:new AbortController(), answer:deferred()};
+    const op = {id:crypto.randomUUID(), started:performance.now(), publishing, source, track, identity, sid:publishing ? self.sid : tracks.get(track)?.sid, abort:new AbortController(), answer:deferred()};
     // The caller may still be in the system capture picker when the socket closes.
     op.answer.promise.catch(() => {});
     operations.set(op.id, op);
@@ -276,7 +322,7 @@ function attempt(ticket, options, subscriptions) {
       pc.onconnectionstatechange = () => {
         clearTimeout(op.iceTimeout);
         if (pc.connectionState === 'connected') { op.connectedAt ??= performance.now(); return }
-        endConnectedPeriod(op);
+        endConnectedPeriod(op); silence(op);
         if (pc.connectionState === 'failed') fail(op, true, Error('Media connection failed'), true);
         if (pc.connectionState === 'disconnected') op.iceTimeout = setTimeout(() => fail(op, true, Error('Media connection disconnected'), true), 6000);
       };
@@ -301,6 +347,7 @@ function attempt(ticket, options, subscriptions) {
         if (op.receivingDefaultLow) restoreHigh(op.track, tracks.get(op.track));
         if (!signal.aborted) void observe(op).catch(() => {});
       }
+      if (op.source === 'microphone') void listen();
     } catch (error) {
       fail(op, true, error);
       if (op.publishing) throw error; // setSource() exposes capture and negotiation errors to its caller.
@@ -387,7 +434,7 @@ function attempt(ticket, options, subscriptions) {
         if (!t.id || !sources.has(t.source) || next.has(t.id)) throw Error('Invalid track');
         if (t.layers !== undefined && (!self.videoLayers || t.source === 'microphone' || !Array.isArray(t.layers) || !t.layers.every(l => l === 'low' || l === 'high'))) delete t.layers;
         const hasHigh = t.layers?.includes('high'), hasLow = t.layers?.includes('low');
-        next.set(t.id, {identity:p.identity, source:t.source, layered:hasHigh && hasLow, hasHigh, hasLow});
+        next.set(t.id, {identity:p.identity, sid:p.sid, source:t.source, layered:hasHigh && hasLow, hasHigh, hasLow});
       }
     }
     tracks = subscriptions.known = next;
@@ -521,7 +568,7 @@ function attempt(ticket, options, subscriptions) {
 export async function joinMeeting(options) {
   // An exception in a UI event listener must never prevent device teardown.
   options = {...options};
-  for (const name of ['onParticipants','onTrack','onLocalTrack','onState','onError','onDiagnostic']) {
+  for (const name of ['onParticipants','onTrack','onLocalTrack','onState','onError','onDiagnostic','onSpeaking']) {
     const listener = options[name];
     if (listener) options[name] = (...args) => {
       try { listener(...args) } catch (error) { globalThis.reportError?.(error) }

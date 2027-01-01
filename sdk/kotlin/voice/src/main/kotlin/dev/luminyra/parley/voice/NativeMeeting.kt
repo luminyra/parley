@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +46,7 @@ import org.webrtc.VideoSink
 enum class MeetingVideoLayer(val wire: String) { Low("low"), High("high") }
 data class MeetingTrack @JvmOverloads constructor(val id: String, val source: MeetingSource, val layers: List<MeetingVideoLayer> = emptyList())
 data class MeetingParticipant(val identity: String, val name: String, val sid: String, val tracks: List<MeetingTrack>)
+/** [speaking] 是正在说话的人的 sid，含自己，仅在有人收集 [NativeMeeting.state] 时测量。停顿约 0.7 秒才算说完；关麦、断线和离会立即移除。 */
 data class NativeMeetingState(
     val identity: String? = null,
     val sid: String? = null,
@@ -54,6 +56,7 @@ data class NativeMeetingState(
     val end: End? = null,
     val mediaError: String? = null,
     val receivingLayers: Map<String, MeetingVideoLayer> = emptyMap(),
+    val speaking: Set<String> = emptySet(),
 )
 
 /** 每次 [run] 重新领票。取消运行协程即离开并释放设备，重入不会自动恢复采集。 */
@@ -164,7 +167,7 @@ class NativeMeeting(
 
     private fun requireSession() = checkNotNull(session?.takeIf { mutable.value.identity != null }) { "尚未加入会议" }
 
-    private inner class Operation(val src: MeetingSource, val trackId: String?, val pipe: MeetingMedia.Pipe, val layer: MeetingVideoLayer?) {
+    private inner class Operation(val src: MeetingSource, val trackId: String?, val pipe: MeetingMedia.Pipe, val layer: MeetingVideoLayer?, val sid: String?) {
         var id = pipe.id
         var answer = CompletableDeferred<String?>()
         val ready = CompletableDeferred<Unit>()
@@ -193,6 +196,8 @@ class NativeMeeting(
             scope.launch { local(MeetingSource.Microphone)?.let { drop(it, true, "麦克风不可用") } }
         }
         private var heartbeat: Job? = null
+        private val levels = SpeakerLevels()
+        private var hearing: Job? = null
         private var receptionReports = false
         private var videoLayers = false
         private var screenStop: CompletableDeferred<Unit>? = null
@@ -391,6 +396,7 @@ class NativeMeeting(
                 }
                 PeerConnection.PeerConnectionState.DISCONNECTED -> {
                     resetAfterStableConnection(op)
+                    silence(op)
                     if (op.grace == null) op.grace = scope.launch {
                         delay(8_000)
                         op.grace = null
@@ -436,7 +442,8 @@ class NativeMeeting(
         private fun start(src: MeetingSource, track: String?, capture: MeetingCapture?): Operation {
             val id = UUID.randomUUID().toString()
             val layer = track?.let(::remoteTrack)?.let(::requested)
-            val op = Operation(src, track, media.Pipe(id, src, track == null), layer)
+            val op = Operation(src, track, media.Pipe(id, src, track == null), layer, if (track == null) mutable.value.sid else
+                mutable.value.participants.firstOrNull { p -> p.tracks.any { it.id == track } }?.sid)
             operations[id] = op
             val started = SystemClock.elapsedRealtime()
             op.work = scope.launch {
@@ -451,6 +458,7 @@ class NativeMeeting(
                     op.active = true
                     refresh()
                     op.ready.complete(Unit)
+                    if (src == MeetingSource.Microphone) listen()
                     track?.let(::remoteTrack)?.let { adapt(op, it) }
                 } catch (_: TimeoutCancellationException) {
                     transportFailed(op, true, "媒体协商超时", cancelWork = false)
@@ -493,6 +501,40 @@ class NativeMeeting(
                     previous = sample
                 }
             }
+        }
+
+        /** 一个协程轮流读所有麦克风。没有麦克风时结束，没人收集状态时挂起。 */
+        private fun listen() {
+            if (hearing != null) return
+            hearing = scope.launch {
+                while (true) {
+                    if (mutable.subscriptionCount.value == 0) {
+                        levels.clear(); reportSpeakers()
+                        mutable.subscriptionCount.first { it > 0 }
+                    }
+                    val microphones = operations.values.filter { it.active && it.src == MeetingSource.Microphone }
+                    if (microphones.isEmpty()) { hearing = null; return@launch }
+                    for (op in microphones) {
+                        if (operations[op.id] !== op || op.connectedAt == null || op.sid == null) continue
+                        // 读的时候连接可能关掉，不能一直等它的结果。
+                        val level = withTimeoutOrNull(500) { op.pipe.audioLevel() } ?: 0.0
+                        if (operations[op.id] === op && op.connectedAt != null) levels.hear(op.sid, level, SystemClock.elapsedRealtime())
+                    }
+                    reportSpeakers()
+                    delay(SpeakerLevels.interval(microphones.size))
+                }
+            }
+        }
+
+        private fun silence(op: Operation) {
+            if (op.src != MeetingSource.Microphone || op.sid == null) return
+            levels.silence(op.sid)
+            reportSpeakers()
+        }
+
+        private fun reportSpeakers() {
+            val now = levels.speaking
+            if (now != mutable.value.speaking) mutable.value = mutable.value.copy(speaking = now)
         }
 
         private suspend fun observeFirst(op: Operation, started: Long) {
@@ -552,6 +594,7 @@ class NativeMeeting(
             op.pipe.close()
             op.ended.complete(Unit)
             refresh()
+            silence(op)
             if (error != null) mutable.value = mutable.value.copy(mediaError = error)
             if (!done && notify && op.sent) send(message("drop").put("id", op.id))
         }
@@ -561,6 +604,8 @@ class NativeMeeting(
             backoff.values.forEach { it.cancel() }; backoff.clear(); retries.clear()
             screenStop?.complete(Unit)
             heartbeat?.cancel()
+            hearing?.cancel()
+            levels.clear(); reportSpeakers()
             for (op in operations.values.toList()) drop(op, false, null)
             automaticLayers.clear()
             sinks.clear()

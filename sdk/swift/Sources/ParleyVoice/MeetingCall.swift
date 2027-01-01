@@ -8,6 +8,8 @@ import Foundation
     public private(set) var participants: [MeetingParticipant] = []
     public private(set) var remoteTracks: [String: RTCMediaStreamTrack] = [:]
     public private(set) var localTracks: [MeetingSource: RTCMediaStreamTrack] = [:]
+    /// 正在说话的人的 sid，含自己。设置 onSpeaking 之后才开始测量。
+    public private(set) var speaking: Set<String> = []
     /// 全量快照；重复 state 是正常情况，subscribe 会去重。
     public var onParticipants: ([MeetingParticipant]) -> Void = { _ in }
     public var onRemoteTrack: (String, RTCMediaStreamTrack?) -> Void = { _, _ in }
@@ -15,6 +17,8 @@ import Foundation
     /// id 为远端轨 ID 或本地 source。本次协商失败不影响其它轨。
     public var onTrackError: (String, String) -> Void = { _, _ in }
     public var onEnded: (String) -> Void = { _ in }
+    /// 仅在变化时通知。停顿约 0.7 秒才算说完；关麦、断线和离会立即移除。
+    public var onSpeaking: (Set<String>) -> Void = { _ in } { didSet { wantsSpeaking = true; listenToSpeakers() } }
 
     private let tickets: MeetingTicketSource
     private let ice: VoiceICE
@@ -39,6 +43,9 @@ import Foundation
     private var backoff: [String: Task<Void, Never>] = [:]
     private var resumeIdentity: String?
     private var lastPong = ContinuousClock.now
+    private var wantsSpeaking = false
+    private var levels = SpeakerLevels()
+    private var hearing: Task<Void, Never>?
 
     public convenience init(tickets: MeetingTicketSource, ice: VoiceICE = .init()) {
         self.init(tickets: tickets, ice: ice, audio: DeviceAudio())
@@ -194,6 +201,7 @@ import Foundation
                     localTracks[pipe.source] = track
                     onLocalTrack(pipe.source, track)
                 } else { throw MeetingError.invalidSignal }
+                listenToSpeakers()
             } catch { fail(pipe, "negotiation_failed") }
             pump()
         default: throw MeetingError.invalidSignal
@@ -347,6 +355,7 @@ import Foundation
     private func open(_ source: MeetingSource, remoteID: String?) throws -> MeetingPipe {
         let pipe = try makePipe(source, remoteID, factory, ice)
         pipes[pipe.id] = pipe
+        pipe.sid = remoteID.map { id in participants.first { $0.tracks.contains { $0.id == id } }?.sid } ?? connectionID
         pipe.monitor = Task { [weak self, weak pipe, states = pipe.observer.states] in
             for await state in states {
                 guard let self, let pipe, pipes[pipe.id] === pipe else { return }
@@ -356,6 +365,7 @@ import Foundation
                     pipe.timeout?.cancel()
                 case .disconnected:
                     resetAfterStableConnection(pipe)
+                    silence(pipe)
                     pipe.timeout?.cancel()
                     pipe.timeout = Task { [weak self, weak pipe] in
                         guard (try? await Task.sleep(for: .seconds(8))) != nil, let pipe else { return }
@@ -367,6 +377,42 @@ import Foundation
             }
         }
         return pipe
+    }
+
+    /// 一个任务轮流读所有麦克风，没有麦克风或没人要结果时不运行。
+    private func listenToSpeakers() {
+        guard wantsSpeaking, hearing == nil, pipes.values.contains(where: { $0.source == .microphone && $0.answered }) else { return }
+        hearing = Task { [weak self] in
+            while let wait = await self?.measureSpeakers() {
+                guard (try? await Task.sleep(for: wait)) != nil else { return }
+            }
+        }
+    }
+
+    private func measureSpeakers() async -> Duration? {
+        guard !Task.isCancelled else { return nil }
+        let microphones = pipes.values.filter { $0.source == .microphone && $0.answered }
+        guard !microphones.isEmpty else { hearing = nil; return nil }
+        for pipe in microphones {
+            let level = await pipe.audioLevel()
+            guard !Task.isCancelled else { return nil }
+            if pipes[pipe.id] === pipe, pipe.connectedAt != nil, let sid = pipe.sid { levels.hear(sid, level: level, at: .now) }
+        }
+        reportSpeakers()
+        return SpeakerLevels.interval(microphones.count)
+    }
+
+    private func silence(_ pipe: MeetingPipe) {
+        guard pipe.source == .microphone, let sid = pipe.sid else { return }
+        levels.silence(sid)
+        reportSpeakers()
+    }
+
+    private func reportSpeakers() {
+        let now = levels.speaking
+        guard now != speaking else { return }
+        speaking = now
+        onSpeaking(now)
     }
 
     private func observeFirst(_ pipe: MeetingPipe) {
@@ -459,6 +505,7 @@ import Foundation
             localTracks.removeValue(forKey: pipe.source)
             onLocalTrack(pipe.source, nil)
         }
+        silence(pipe)
     }
 
     public func setSpeaker(_ enabled: Bool) { audio.setSpeaker(enabled) }
@@ -476,6 +523,8 @@ import Foundation
         output?.finish(); output = nil
         tasks.forEach { $0.cancel() }; tasks.removeAll()
         socket?.cancel(with: .normalClosure, reason: nil); socket = nil
+        hearing?.cancel(); hearing = nil
+        levels = SpeakerLevels(); reportSpeakers()
         for pipe in Array(pipes.values) { drop(pipe, notify: false) }
         audio.deactivate()
         onParticipants([])
@@ -486,6 +535,7 @@ import Foundation
         // 主动离会仍应由宿主触发；释放时避免触发宿主界面回调。
         onParticipants = { _ in }; onEnded = { _ in }
         onRemoteTrack = { _, _ in }; onLocalTrack = { _, _ in }
+        levels = SpeakerLevels(); speaking = []
         finish("left")
         session.invalidateAndCancel()
     }

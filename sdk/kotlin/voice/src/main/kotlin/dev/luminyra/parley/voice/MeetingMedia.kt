@@ -7,7 +7,6 @@ import kotlinx.coroutines.CompletableDeferred
 import org.webrtc.AudioSource
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
-import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -20,6 +19,7 @@ import org.webrtc.RtpParameters
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.SoftwareVideoEncoderFactory
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoCapturer
 import org.webrtc.VideoSink
@@ -37,6 +37,18 @@ class MeetingCapture(
     val create: () -> VideoCapturer,
 ) {
     init { require(width > 0 && height > 0 && fps > 0) }
+}
+
+/**
+ * 摄像头和屏幕的低、高两层；画面太小时返回空，只发一层。
+ * 两层的最大帧率要相同，内置 VP8 才能用一个编码器编出两层。低层靠尺寸和码率省带宽。
+ */
+internal fun videoEncodings(width: Int, height: Int): List<RtpParameters.Encoding>? {
+    if (minOf(width, height) < 270 || maxOf(width, height) < 480) return null
+    val low = RtpParameters.Encoding("low", true, 2.0).apply {
+        maxBitrateBps = minOf(320_000L, width.toLong() * height / 3).toInt()
+    }
+    return listOf(low, RtpParameters.Encoding("high", true, 1.0))
 }
 
 /** 一场会议共享一个音频设备、编解码器工厂与 EGL 上下文。所有调用在信令的串行调度器上。 */
@@ -64,7 +76,8 @@ internal class MeetingMedia(
                 .createAudioDeviceModule().also { device = it }
             adm.setAudioRecordEnabled(false)
             return PeerConnectionFactory.builder().setAudioDeviceModule(adm)
-                .setVideoEncoderFactory(DefaultVideoEncoderFactory(graphics.eglBaseContext, false, false))
+                // 手机的硬件 VP8 编码器不认分层，只编一路原尺寸画面，还记在低层名下，高层一直没有。内置编码器两层都发。
+                .setVideoEncoderFactory(SoftwareVideoEncoderFactory())
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(graphics.eglBaseContext))
                 .createPeerConnectionFactory().also { factory = it }
         } catch (e: Exception) {
@@ -118,14 +131,9 @@ internal class MeetingMedia(
             val dependencies = PeerConnectionDependencies.builder(observer).setSSLCertificateVerifier(RelayTrust.shared).createPeerConnectionDependencies()
             val connection = checkNotNull(factory.createPeerConnection(PeerConnection.RTCConfiguration(ice), dependencies)).also { pc = it }
             val direction = if (publish) RtpTransceiver.RtpTransceiverDirection.SEND_ONLY else RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
-            val init = if (videoLayers && publish && capture != null && source != MeetingSource.Microphone &&
-                minOf(capture.width, capture.height) >= 270 && maxOf(capture.width, capture.height) >= 480) {
-                val low = RtpParameters.Encoding("low", true, 2.0).apply {
-                    maxFramerate = 10
-                    maxBitrateBps = minOf(320_000L, capture.width.toLong() * capture.height / 3).toInt()
-                }
-                RtpTransceiver.RtpTransceiverInit(direction, emptyList(), listOf(low, RtpParameters.Encoding("high", true, 1.0)))
-            } else RtpTransceiver.RtpTransceiverInit(direction)
+            val layers = capture?.takeIf { videoLayers && publish && source != MeetingSource.Microphone }?.let { videoEncodings(it.width, it.height) }
+            val init = if (layers != null) RtpTransceiver.RtpTransceiverInit(direction, emptyList(), layers)
+            else RtpTransceiver.RtpTransceiverInit(direction)
             if (publish) {
                 val track = if (source == MeetingSource.Microphone) {
                     val src = factory.createAudioSource(MediaConstraints()).also { audio = it }
@@ -198,6 +206,16 @@ internal class MeetingMedia(
                 result.complete(if (row != null && packets != null && lost != null && frames != null)
                     VideoReception(packets, lost, frames, counter("freezeCount") ?: 0, row.id,
                         (row.members["totalFreezesDuration"] as? Number)?.toDouble() ?: 0.0) else null)
+            }
+            return result.await()
+        }
+
+        /** WebRTC 自己量的音量，0 到 1。发送端看采集，接收端看解码。 */
+        suspend fun audioLevel(): Double {
+            val result = CompletableDeferred<Double>()
+            checkNotNull(pc).getStats { report ->
+                val row = report.statsMap.values.firstOrNull { (it.type == "inbound-rtp" || it.type == "media-source") && it.members["kind"] == "audio" }
+                result.complete((row?.members?.get("audioLevel") as? Number)?.toDouble() ?: 0.0)
             }
             return result.await()
         }

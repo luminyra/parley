@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- The meeting clients report who is speaking, by participant `sid` and including yourself: `onSpeaking` in `joinMeeting`, `MeetingCall.onSpeaking` and `speaking` in Swift, and `NativeMeetingState.speaking` in Kotlin. They read the audio levels that WebRTC already measures, and only while somebody listens. A browser that does not report levels never makes anybody speak.
+
+### Fixed
+
+- Android phones with a hardware VP8 encoder send both video layers. The hardware encoder made a single picture at full size and sent it as the low layer, so the high layer never existed. The Kotlin SDK now uses the built-in encoder, as the Swift SDK does.
+- The Kotlin SDK no longer limits the low video layer to 10 frames a second. WebRTC needs equal frame rates to make both layers with one encoder. The limit on its bitrate stays.
+- The iPhone app draws the frames from the broadcast extension on the CPU. It is in the background while another app is shared, and iOS refuses GPU work there.
+- Sharing the screen of an iPhone app again right after stopping waits up to 2 seconds for the system to release the last recording, instead of failing.
+
 ## [0.5.0, sdk/go 0.2.0, sdk/kotlin 0.1.1, sdk/swift 0.1.1] - 2027-01-01
 
 Released as `v0.5.0`, `sdk/go/v0.2.0`, `sdk/kotlin/v0.1.1` and `sdk/swift/v0.1.1`.

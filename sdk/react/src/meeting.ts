@@ -38,6 +38,8 @@ export interface MeetingOptions {
   onLocalTrack?(track: MeetingLocalTrack): void
   onTrack?(track: MeetingRemoteTrack): void
   onError?(error: Error & { trackId?: string }): void
+  /** 正在说话的人的 sid，含自己，仅在变化时回调。停顿约 0.7 秒才算说完；关麦、断线和离会立即移除。不传则不测量音量。 */
+  onSpeaking?(sids: string[]): void
 }
 export const meetingProtocol = native.meetingProtocol as 'parley-rtc.v2'
 export const joinMeeting = native.joinMeeting as (options: MeetingOptions) => Promise<MeetingConnection>

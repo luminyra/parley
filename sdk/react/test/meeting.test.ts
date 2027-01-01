@@ -733,3 +733,58 @@ test('leaving or being removed while away ends the call', async () => {
   expect(sockets).toHaveLength(2)
   expect(refreshTicket).not.toHaveBeenCalled()
 })
+
+const voices = [{ identity: 'a', sid: 'a-sid', name: '', tracks: [{ id: 'a-mic', source: 'microphone' as const }] }]
+const level = (peer: Peer, type: string, audioLevel: number) => {
+  peer.getStats = async () => new Map([['audio', { type, kind: 'audio', audioLevel }]])
+}
+
+test('reports speakers by sid at once and keeps them through short pauses', async () => {
+  const onSpeaking = vi.fn()
+  const ws = await join({ onSpeaking })
+  ws.receive({ type: 'state', participants: voices })
+  await vi.advanceTimersByTimeAsync(0)
+  peers[0]!.change('connected'); level(peers[0]!, 'inbound-rtp', 0.3)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(onSpeaking.mock.calls).toEqual([[['a-sid']]])
+  level(peers[0]!, 'inbound-rtp', 0)
+  await vi.advanceTimersByTimeAsync(400)
+  expect(onSpeaking).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(800)
+  expect(onSpeaking.mock.calls.slice(1)).toEqual([[[]]])
+})
+
+test.each(['unpublish', 'disconnect', 'leave'])('a speaker is gone at once after %s', async action => {
+  const onSpeaking = vi.fn()
+  const ws = await join({ onSpeaking })
+  ws.receive({ type: 'state', participants: voices })
+  await vi.advanceTimersByTimeAsync(0)
+  peers[0]!.change('connected'); level(peers[0]!, 'inbound-rtp', 0.3)
+  await vi.advanceTimersByTimeAsync(500)
+  if (action === 'unpublish') ws.receive({ type: 'state', participants: [] })
+  else if (action === 'disconnect') peers[0]!.change('disconnected')
+  else call!.close()
+  expect(onSpeaking.mock.calls).toEqual([[['a-sid']], [[]]])
+})
+
+test('includes the own microphone', async () => {
+  const stop = vi.fn(), onSpeaking = vi.fn()
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ kind: 'audio', readyState: 'live', stop }] }) } })
+  await join({ onSpeaking })
+  await call!.setSource('microphone', true)
+  peers[0]!.change('connected'); level(peers[0]!, 'media-source', 0.3)
+  await vi.advanceTimersByTimeAsync(500)
+  await call!.setSource('microphone', false)
+  expect(onSpeaking.mock.calls).toEqual([[['self-session']], [[]]])
+  expect(stop).toHaveBeenCalled()
+})
+
+test('does not measure levels when nobody asks for speakers', async () => {
+  const ws = await join({})
+  ws.receive({ type: 'state', participants: voices })
+  await vi.advanceTimersByTimeAsync(0)
+  const stats = vi.spyOn(peers[0]!, 'getStats')
+  peers[0]!.change('connected')
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(stats).not.toHaveBeenCalled()
+})

@@ -22,6 +22,21 @@
 | [iPhone / iPad](../sdk/swift/README.md) | `MeetingCall`、WebRTC 视频轨和 ReplayKit。可采集应用内画面；跨应用共享需要宿主嵌入 [Broadcast Upload Extension](../sdk/swift/BROADCAST.md) 并配置 App Group。 |
 | [Android](../sdk/kotlin/README.md) | `NativeMeeting` 支持按源发布和绑定视频 renderer。取得当次系统授权后调用 `shareScreen(resultCode, data)`。SDK 启动带通知的 MediaProjection 前台服务并采集屏幕画面。 |
 
+## 谁在说话
+
+三端 SDK 都按成员的 `sid` 给出正在说话的人，含自己。
+
+| 客户端 | 接口 |
+| --- | --- |
+| Web / Electron | `joinMeeting` 的 `onSpeaking(sids)` |
+| iPhone / iPad | `MeetingCall.onSpeaking` 和 `MeetingCall.speaking` |
+| Android | `NativeMeetingState.speaking` |
+
+- 依据是各条麦克风连接的 WebRTC 统计中的 `audioLevel`，超过 0.02 算说话。SDK 不另外处理声音，节点和协议没有变化。
+- 每 250 毫秒读一次。同时收发的麦克风超过 10 路时放慢，每路多 25 毫秒。停顿约 0.7 秒才算说完。只在名单变化时通知。
+- 关麦、取消订阅、媒体连接中断、断线和离会时立即移除。没有订阅的麦克风无从得知。
+- Web 不传 `onSpeaking`、Apple 不设置 `onSpeaking`、Android 没有人收集 `state` 时不测量。浏览器不提供 `audioLevel` 时，名单始终为空。
+
 ## 信令中断后的恢复
 
 信令 WebSocket 断开不代表媒体断开。支持恢复的客户端在 `join` 中带 `resumable: true`，节点在 `joined` 中返回恢复凭证 `resume` 和有效时长 `resumeMs`（20 秒）。连接异常中断后，节点在这段时间内保留该成员的席位、名单条目和媒体连接，正在传输的声音和画面不受影响。
