@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.5.0, sdk/go 0.2.0, sdk/kotlin 0.1.1, sdk/swift 0.1.1] - 2027-01-01
+
+Released as `v0.5.0`, `sdk/go/v0.2.0`, `sdk/kotlin/v0.1.1` and `sdk/swift/v0.1.1`.
+
 Run `parley migrate` before updating the control plane. RTC nodes need no update for the settings.
 
 ### Added
