@@ -1,4 +1,4 @@
-import CoreImage
+import CoreGraphics
 import CoreVideo
 import Darwin
 import Foundation
@@ -72,7 +72,6 @@ private final class BroadcastSession: @unchecked Sendable {
             defer { lock.withLock { peer = -1; Darwin.close(fd) } }
             guard lock.withLock({ if !active { return false }; peer = fd; return true }),
                   fcntl(fd, F_SETFL, 0) == 0 else { break }
-            let context = CIContext(options: [.cacheIntermediates: false])
             while let header = BroadcastSocket.receive(16, from: fd) {
                 let (size, rotation, timestamp) = header.withUnsafeBytes { b in
                     (UInt32(bigEndian: b.loadUnaligned(as: UInt32.self)),
@@ -81,7 +80,7 @@ private final class BroadcastSession: @unchecked Sendable {
                 }
                 guard size > 0, size <= UInt32(BroadcastSocket.maxFrame), [0, 90, 180, 270].contains(rotation), timestamp >= 0,
                       let data = BroadcastSocket.receive(Int(size), from: fd),
-                      let buffer = autoreleasepool(invoking: { Self.decode(data, context) }), lock.withLock({ active }) else { break }
+                      let buffer = autoreleasepool(invoking: { Self.decode(data) }), lock.withLock({ active }) else { break }
                 onFrame(buffer, Int(rotation), timestamp)
             }
             break
@@ -89,7 +88,8 @@ private final class BroadcastSession: @unchecked Sendable {
         if lock.withLock({ active }) { onStop() }
     }
 
-    private static func decode(_ data: Data, _ context: CIContext) -> CVPixelBuffer? {
+    /// 共享别的 App 时宿主在后台，系统不让后台用 GPU，所以只用 CPU 画。
+    private static func decode(_ data: Data) -> CVPixelBuffer? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
               let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int,
@@ -98,7 +98,13 @@ private final class BroadcastSession: @unchecked Sendable {
         var buffer: CVPixelBuffer?
         let attrs = [kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any]] as CFDictionary
         guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attrs, &buffer) == kCVReturnSuccess, let buffer else { return nil }
-        context.render(CIImage(cgImage: image), to: buffer)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let context = CGContext(
+            data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return buffer
     }
 }

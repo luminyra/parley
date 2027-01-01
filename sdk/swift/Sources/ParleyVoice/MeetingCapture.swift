@@ -93,6 +93,9 @@ private final class ScreenFrames: @unchecked Sendable {
         try Task.checkCancellation()
         guard !stopped else { throw CancellationError() }
         let recorder = RPScreenRecorder.shared()
+        // 系统交还上一次采集要一点时间。刚停下就重新共享时等它放手，最多 2 秒。
+        for _ in 0..<20 where Self.recorderOwner?.stopped == true { try await Task.sleep(for: .milliseconds(100)) }
+        guard !stopped else { throw CancellationError() }
         guard Self.recorderOwner == nil, recorder.isAvailable, !recorder.isRecording else { throw MeetingError.unavailable }
         let frames = ScreenFrames(source)
         self.frames = frames
