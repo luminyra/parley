@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/luminyra/cask"
 	"github.com/luminyra/cask/casktest"
+	"github.com/luminyra/parley/internal/domain/meeting"
 )
 
 func TestUpgradeLegacySchema(t *testing.T) {
@@ -48,6 +49,9 @@ func TestUpgradeLegacySchema(t *testing.T) {
 	}
 	if err := store.Migrate(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if got, err := store.AppSettings(ctx, "old"); err != nil || got != (meeting.AppSettings{MaxParticipants: 100, MaxInvitations: 500, Revision: 1}) {
+		t.Fatalf("an upgrade changed the limits: %+v, %v", got, err)
 	}
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM cask_migrations WHERE version=1 AND finished_at IS NOT NULL").Scan(&count); err != nil || count != 1 {

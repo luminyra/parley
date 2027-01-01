@@ -31,6 +31,7 @@ type Commands struct {
 
 type commandSet struct {
 	addApp                writ.Command[AddAppCmd, AddAppResult]
+	updateSettings        writ.Command[UpdateSettingsCmd, meeting.AppSettings]
 	createMeeting         writ.Command[CreateMeetingCmd, meeting.Session]
 	endSession            writ.Command[EndSessionCmd, EndSessionResult]
 	issueHostTicket       writ.Command[IssueHostTicketCmd, media.Ticket]
@@ -66,6 +67,7 @@ func (c *Commands) init() *commandSet {
 		}
 		c.cmd = commandSet{
 			addApp:                writ.NewCommand("meetings.AddApp", addAppHandler{c}, layers()...),
+			updateSettings:        writ.NewCommand("meetings.UpdateSettings", updateSettingsHandler{c}, layers()...),
 			createMeeting:         writ.NewCommand("meetings.CreateMeeting", createMeetingHandler{c}, layers()...),
 			endSession:            writ.NewCommand("meetings.EndSession", endSessionHandler{c}, layers()...),
 			issueHostTicket:       writ.NewCommand("meetings.IssueHostTicket", issueHostTicketHandler{c}, layers()...),

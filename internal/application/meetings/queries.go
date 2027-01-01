@@ -69,6 +69,27 @@ func (q Queries) AppEnrolled(ctx context.Context, appID string) (bool, error) {
 	return q.Reader.AppExists(ctx, appID)
 }
 
+// AdminSettings returns the app's settings, what they may be set to, and the
+// latest changes.
+func (q Queries) AdminSettings(ctx context.Context, appID string) (meeting.AdminSettings, error) {
+	settings, err := q.Reader.AppSettings(ctx, appID)
+	if err != nil {
+		return meeting.AdminSettings{}, err
+	}
+	changes, err := q.Reader.SettingsChanges(ctx, appID, 10)
+	if err != nil {
+		return meeting.AdminSettings{}, err
+	}
+	return meeting.AdminSettings{
+		Settings: settings,
+		Ranges: meeting.SettingsRanges{
+			MaxParticipants: meeting.Range{Min: meeting.MinParticipants, Max: meeting.DefaultMaxCapacity},
+			MaxInvitations:  meeting.Range{Min: meeting.MinInvitations, Max: meeting.MaxInvitationsPerSession},
+		},
+		Changes: changes,
+	}, nil
+}
+
 // AdminOverview returns tenant quota, today's observed usage, and recent sessions.
 func (q Queries) AdminOverview(ctx context.Context, appID string) (meeting.AdminOverview, error) {
 	now := time.Now().UTC()

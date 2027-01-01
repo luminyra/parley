@@ -77,3 +77,41 @@ type Subscription struct {
 	Connected bool        `json:"connected"`
 	First     *FirstMedia `json:"first,omitempty"`
 }
+
+// AppSettings are the limits of an app's rooms. Update them with the Revision
+// that was read.
+type AppSettings struct {
+	// MaxParticipants bounds the capacity of new rooms, the host included.
+	MaxParticipants int `json:"maxParticipants"`
+	// MaxInvitations bounds the invitations a room makes in total.
+	MaxInvitations int   `json:"maxInvitations"`
+	Revision       int64 `json:"revision"`
+}
+
+type Range struct {
+	Min int `json:"min"`
+	Max int `json:"max"`
+}
+
+type SettingsRanges struct {
+	MaxParticipants Range `json:"maxParticipants"`
+	MaxInvitations  Range `json:"maxInvitations"`
+}
+
+// SettingsChange is one change of the settings. Actor is a Ward user ID.
+type SettingsChange struct {
+	Revision           int64     `json:"revision"`
+	ChangedAt          time.Time `json:"changedAt"`
+	Actor              string    `json:"actor"`
+	OldMaxParticipants int       `json:"oldMaxParticipants"`
+	NewMaxParticipants int       `json:"newMaxParticipants"`
+	OldMaxInvitations  int       `json:"oldMaxInvitations"`
+	NewMaxInvitations  int       `json:"newMaxInvitations"`
+}
+
+type SettingsPage struct {
+	Settings  AppSettings      `json:"settings"`
+	Ranges    SettingsRanges   `json:"ranges"`
+	Changes   []SettingsChange `json:"changes"` // the latest, newest first
+	CanChange bool             `json:"canChange"`
+}

@@ -36,7 +36,11 @@ func (h createInvitationHandler) Handle(ctx context.Context, in CreateInvitation
 		if err != nil {
 			return err
 		}
-		if err := ss.CanInvite(count); err != nil {
+		app, err := h.c.Store.AppSettings(ctx, in.AppID)
+		if err != nil {
+			return err
+		}
+		if err := ss.CanInvite(count, app); err != nil {
 			return err
 		}
 		secret := meeting.NewSecret(meeting.InvitationPrefix)

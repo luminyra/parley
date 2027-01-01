@@ -55,6 +55,16 @@ func (c *Client) Overview(ctx context.Context, token, app string) (AdminOverview
 	return call[AdminOverview](ctx, c, token, "GET", "admin/overview", tenant(app), nil)
 }
 
+func (c *Client) Settings(ctx context.Context, token, app string) (SettingsPage, error) {
+	return call[SettingsPage](ctx, c, token, "GET", "admin/settings", tenant(app), nil)
+}
+
+// UpdateSettings requires parley_settings in addition to parley_admin. It fails
+// with PARLEY_CONFLICT when the settings changed since s.Revision was read.
+func (c *Client) UpdateSettings(ctx context.Context, token, app string, s AppSettings) (AppSettings, error) {
+	return call[AppSettings](ctx, c, token, "POST", "admin/settings", tenant(app), s)
+}
+
 func (f SessionFilter) query(app string) url.Values {
 	q := tenant(app)
 	q.Set("kind", f.Kind)

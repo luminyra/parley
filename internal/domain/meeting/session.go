@@ -21,6 +21,8 @@ type Session struct {
 	Node      string    `json:"-"` // RTC node that holds the room
 	Epoch     int64     `json:"-"` // grows whenever the room moves to another node
 	ReadAt    time.Time `json:"-"` // database time of this read
+	// DefaultCapacity means that the request left the capacity to Parley.
+	DefaultCapacity bool `json:"-"`
 }
 
 // CreateSessionSpec describes the desired configuration for a new session.
@@ -30,6 +32,9 @@ type CreateSessionSpec struct {
 	Title     string
 	Capacity  int
 	MediaKind MediaKind
+	// DefaultCapacity is set by NormalizeAndValidate for a spec without a
+	// capacity.
+	DefaultCapacity bool
 }
 
 // NormalizeAndValidate checks all session creation invariants and applies the
@@ -48,6 +53,7 @@ func (spec CreateSessionSpec) NormalizeAndValidate(maxCapacity int) (CreateSessi
 	}
 	if spec.Capacity == 0 {
 		spec.Capacity = limit
+		spec.DefaultCapacity = true
 	}
 	if !ValidText(spec.OwnerID, 128) || !ValidText(spec.RequestID, 128) || !ValidText(spec.Title, 160) ||
 		spec.Capacity < 1 || spec.Capacity > limit || spec.Capacity > DefaultMaxCapacity {
@@ -56,12 +62,25 @@ func (spec CreateSessionSpec) NormalizeAndValidate(maxCapacity int) (CreateSessi
 	return spec, nil
 }
 
+// Within applies the limit that the app sets for new rooms to a normalized spec.
+func (spec CreateSessionSpec) Within(app AppSettings) (CreateSessionSpec, error) {
+	if spec.Capacity <= app.MaxParticipants {
+		return spec, nil
+	}
+	if !spec.DefaultCapacity {
+		return CreateSessionSpec{}, ErrQuotaExceeded
+	}
+	spec.Capacity = app.MaxParticipants
+	return spec, nil
+}
+
 // MatchesCreateSpec reports whether an existing session matches a normalized
-// idempotent creation request.
+// idempotent creation request. The app's limit may have changed since, so two
+// requests without a capacity match whatever the room got.
 func (s Session) MatchesCreateSpec(spec CreateSessionSpec) bool {
 	return s.OwnerID == spec.OwnerID &&
 		s.Title == spec.Title &&
-		s.Capacity == spec.Capacity &&
+		(s.Capacity == spec.Capacity || s.DefaultCapacity && spec.DefaultCapacity) &&
 		s.MediaKind == spec.MediaKind
 }
 
@@ -92,12 +111,13 @@ func (s Session) EnsureOpenManaged() error {
 	return nil
 }
 
-// CanInvite enforces invitation room mode, open state, and per-session invitation quota.
-func (s Session) CanInvite(existingGuestCount int) error {
+// CanInvite enforces invitation room mode, open state, and the app's
+// limit of invitations per session.
+func (s Session) CanInvite(existingGuestCount int, app AppSettings) error {
 	if err := s.EnsureOpenInvitation(); err != nil {
 		return err
 	}
-	if existingGuestCount >= MaxInvitationsPerSession {
+	if existingGuestCount >= app.MaxInvitations {
 		return ErrQuotaExceeded
 	}
 	return nil

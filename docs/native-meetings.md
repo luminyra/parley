@@ -10,7 +10,7 @@
 
 ## 连接一场受管会议
 
-1. 可信后端检查本应用的登录身份和建房权限，以应用密钥调用 `POST /v1/backend/meetings`。例如请求体为 `{"requestId":"room-42","ownerId":"user-1","title":"评审","capacity":12,"mediaKind":"video"}`。保存返回的 `sessionId` 和实例地址。容量为 1–100，含主持人席位。
+1. 可信后端检查本应用的登录身份和建房权限，以应用密钥调用 `POST /v1/backend/meetings`。例如请求体为 `{"requestId":"room-42","ownerId":"user-1","title":"评审","capacity":12,"mediaKind":"video"}`。保存返回的 `sessionId` 和实例地址。容量为 1–100，含主持人席位，且不超过[应用的上限](../README.md#房间上限)。
 2. 每次加入或重连，业务后端重新检查成员资格，调用 `POST /v1/backend/sessions/{sid}/member-ticket`，传已核实的 `userId` 和可选 `displayName`。将返回的个人票交给对应客户端。原生票的 `protocol` 为 `parley-rtc.v2`，45 秒内可用一次。不要将票放入 URL、日志或广播扩展，也不要将应用密钥交给终端。
 3. 客户端在票中指定的 `/rtc/v2` 建立 WebSocket，首条消息为 `{"type":"join","token":"…"}`。收到 `joined` 后，`state` 快照给出每位成员的业务身份、连接 ID 和轨道。即使没有开麦、开摄像头也能在场。收到 `joined` 或 SDP 应答只证明对应信令阶段完成，不能据此显示已收到声音或画面。
 4. 发布以 `publish` 指定 `microphone`、`camera` 或 `screen`。订阅以 `subscribe` 指定快照里的轨道 ID。两者均发送单向、已收集 ICE 候选的 SDP offer，节点以操作 ID 回 `answer` 或 `error`。停止某条收发连接使用 `drop`。客户端应用优先使用下表 SDK。大房间应根据需要订阅，页面不可见的摄像头可停止接收。

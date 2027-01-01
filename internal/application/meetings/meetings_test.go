@@ -18,6 +18,8 @@ type fakeStore struct {
 	mu       sync.Mutex // jobs of one pass run concurrently
 	apps     map[string][]byte
 	maxOpen  map[string]int
+	settings map[string]meeting.AppSettings
+	changes  []meeting.SettingsChange
 	sessions map[string]meeting.Session
 	reqIndex map[string]string
 	guests   map[string]meeting.Guest
@@ -32,6 +34,7 @@ func newFakeStore() *fakeStore {
 	return &fakeStore{
 		apps:     map[string][]byte{},
 		maxOpen:  map[string]int{},
+		settings: map[string]meeting.AppSettings{},
 		sessions: map[string]meeting.Session{},
 		reqIndex: map[string]string{},
 		guests:   map[string]meeting.Guest{},
@@ -50,6 +53,7 @@ func (f *fakeStore) InsertApp(_ context.Context, appID string, keyHash []byte) (
 	}
 	f.apps[appID] = keyHash
 	f.maxOpen[appID] = 20
+	f.settings[appID] = meeting.AppSettings{MaxParticipants: 100, MaxInvitations: 500, Revision: 1}
 	return true, nil
 }
 func (f *fakeStore) AppByKeyHash(_ context.Context, keyHash []byte) (string, error) {
@@ -73,12 +77,30 @@ func (f *fakeStore) AppExists(_ context.Context, appID string) (bool, error) {
 	_, ok := f.apps[appID]
 	return ok, nil
 }
-func (f *fakeStore) LockApp(_ context.Context, appID string) (int, error) {
+func (f *fakeStore) LockApp(_ context.Context, appID string) (meeting.AppLimits, error) {
 	limit, ok := f.maxOpen[appID]
 	if !ok {
-		return 0, meeting.ErrNotFound
+		return meeting.AppLimits{}, meeting.ErrNotFound
 	}
-	return limit, nil
+	return meeting.AppLimits{MaxOpen: limit, AppSettings: f.settings[appID]}, nil
+}
+func (f *fakeStore) AppSettings(_ context.Context, appID string) (meeting.AppSettings, error) {
+	s, ok := f.settings[appID]
+	if !ok {
+		return meeting.AppSettings{}, meeting.ErrNotFound
+	}
+	return s, nil
+}
+func (f *fakeStore) SaveAppSettings(_ context.Context, appID, actor string, old, next meeting.AppSettings) error {
+	f.settings[appID] = next
+	f.changes = append(f.changes, meeting.SettingsChange{
+		Revision: next.Revision, Actor: actor, OldParticipants: old.MaxParticipants, NewParticipants: next.MaxParticipants,
+		OldInvitations: old.MaxInvitations, NewInvitations: next.MaxInvitations,
+	})
+	return nil
+}
+func (f *fakeStore) SettingsChanges(context.Context, string, int) ([]meeting.SettingsChange, error) {
+	return f.changes, nil
 }
 func (f *fakeStore) FindSessionByRequest(_ context.Context, appID, requestID string) (meeting.Session, bool, error) {
 	sid, ok := f.reqIndex[appID+":"+requestID]
@@ -115,6 +137,8 @@ func (f *fakeStore) InsertSession(_ context.Context, appID string, spec meeting.
 		Capacity:  spec.Capacity,
 		MediaKind: spec.MediaKind,
 		Node:      node,
+
+		DefaultCapacity: spec.DefaultCapacity,
 	}
 	f.sessions[ss.ID] = ss
 	f.reqIndex[appID+":"+spec.RequestID] = ss.ID
@@ -448,6 +472,75 @@ func TestCommandMiddlewareAndIdempotentCreate(t *testing.T) {
 	}
 	if len(seenOps) == 0 {
 		t.Fatal("writ middleware layer did not execute")
+	}
+}
+
+func TestUpdateSettings(t *testing.T) {
+	ctx := t.Context()
+	store := newFakeStore()
+	cmds := &Commands{Store: store, Media: &unavailableMedia{}}
+	const app = "tenant"
+	if _, err := cmds.AddApp(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	create := func(request string, capacity int) (meeting.Session, error) {
+		return cmds.CreateMeeting(ctx, CreateMeetingCmd{AppID: app, RequestID: request, OwnerID: "u", Title: "t", Capacity: capacity, MediaKind: meeting.MediaKindVideo})
+	}
+	before, err := create("before", 0)
+	if err != nil || before.Capacity != 100 {
+		t.Fatal(before, err)
+	}
+	explicit, err := create("explicit", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(participants, invitations int, revision int64) (meeting.AppSettings, error) {
+		return cmds.UpdateSettings(ctx, UpdateSettingsCmd{AppID: app, Actor: "operator", Settings: meeting.AppSettings{
+			MaxParticipants: participants, MaxInvitations: invitations, Revision: revision,
+		}})
+	}
+	if got, err := set(100, 500, 1); err != nil || got.Revision != 1 || len(store.changes) != 0 {
+		t.Fatalf("saving the same settings: %+v, %v, %d changes", got, err, len(store.changes))
+	}
+	if got, err := set(10, 1, 1); err != nil || got.Revision != 2 {
+		t.Fatal(got, err)
+	}
+	if len(store.changes) != 1 || store.changes[0].Actor != "operator" || store.changes[0].OldParticipants != 100 || store.changes[0].NewParticipants != 10 {
+		t.Fatalf("recorded %+v", store.changes)
+	}
+	if _, err := set(20, 1, 1); !errors.Is(err, meeting.ErrConflict) {
+		t.Fatalf("a stale change: %v", err)
+	}
+	if _, err := set(101, 1, 2); !errors.Is(err, meeting.ErrInvalidArgument) {
+		t.Fatalf("more than Parley supports: %v", err)
+	}
+
+	// Rooms that exist keep their capacity, and retries still find them.
+	for request, want := range map[string]meeting.Session{"before": before, "explicit": explicit} {
+		capacity := 0
+		if request == "explicit" {
+			capacity = 80
+		}
+		if got, err := create(request, capacity); err != nil || got.ID != want.ID || got.Capacity != want.Capacity {
+			t.Errorf("retry of %s: %+v, %v", request, got, err)
+		}
+	}
+	if got, err := create("after", 0); err != nil || got.Capacity != 10 {
+		t.Errorf("a new room: %+v, %v", got, err)
+	}
+	if _, err := create("large", 11); !errors.Is(err, meeting.ErrQuotaExceeded) {
+		t.Errorf("a new room over the limit: %v", err)
+	}
+
+	call, err := cmds.CreateMeeting(ctx, CreateMeetingCmd{AppID: app, RequestID: "call", OwnerID: "u", Title: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cmds.CreateInvitation(ctx, app, call.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cmds.CreateInvitation(ctx, app, call.ID); !errors.Is(err, meeting.ErrQuotaExceeded) {
+		t.Errorf("an invitation over the limit: %v", err)
 	}
 }
 

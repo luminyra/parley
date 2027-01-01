@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+Run `parley migrate` before updating the control plane. RTC nodes need no update for the settings.
+
+### Added
+
+- Operators set how many people a meeting of an app may have, 2 to 100, and how many invitations each meeting may make, 1 to 500, with `GET` and `POST /v1/admin/settings`. Changing them takes the role `parley_settings` besides `parley_admin`, and each change is recorded with the operator, the time and the values. The defaults are the limits from before, 100 and 500. They hold for new meetings: one that exists keeps its seats, and only the limit on invitations holds for it too.
+- The Go package `sdk/go/admin` has `Settings` and `UpdateSettings`.
+
+### Changed
+
+- Creating a meeting with a `capacity` above the limit of its app fails with `PARLEY_QUOTA_EXCEEDED`. Above 100 it stays `PARLEY_INVALID_ARGUMENT`.
+
 ### Fixed
 
 - The Swift and Kotlin SDKs reach `turns:` relays whose certificate comes from an authority that WebRTC does not ship, such as Let's Encrypt. The system verifies the chain and the host name first, and WebRTC then accepts only that certificate.

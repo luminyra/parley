@@ -55,7 +55,10 @@ type Store interface {
 
 	// Apps and sessions.
 	InsertApp(ctx context.Context, appID string, keyHash []byte) (inserted bool, err error)
-	LockApp(ctx context.Context, appID string) (maxOpen int, err error)
+	LockApp(ctx context.Context, appID string) (meeting.AppLimits, error)
+	AppSettings(ctx context.Context, appID string) (meeting.AppSettings, error)
+	// SaveAppSettings stores next and records that actor changed old to it.
+	SaveAppSettings(ctx context.Context, appID, actor string, old, next meeting.AppSettings) error
 	FindSessionByRequest(ctx context.Context, appID, requestID string) (meeting.Session, bool, error)
 	CountOpenSessions(ctx context.Context, appID string) (int, error)
 	InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec, node string) (meeting.Session, error)
@@ -128,6 +131,8 @@ type Reader interface {
 	AppByKeyHash(ctx context.Context, keyHash []byte) (string, error)
 	ExistingApps(ctx context.Context, appIDs []string) ([]string, error)
 	AppExists(ctx context.Context, appID string) (bool, error)
+	AppSettings(ctx context.Context, appID string) (meeting.AppSettings, error)
+	SettingsChanges(ctx context.Context, appID string, limit int) ([]meeting.SettingsChange, error)
 	SessionByRequest(ctx context.Context, appID, requestID string) (meeting.Session, error)
 	SessionGuests(ctx context.Context, appID, sessionID string) ([]meeting.Guest, error)
 	DailyUsage(ctx context.Context, appID, dayLabel string, start, end time.Time) (meeting.DailyUsage, error)

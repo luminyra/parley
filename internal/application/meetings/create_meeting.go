@@ -42,7 +42,7 @@ func (h createMeetingHandler) Handle(ctx context.Context, in CreateMeetingCmd) (
 	}
 	var out meeting.Session
 	err = h.c.Store.Tx(ctx, func(ctx context.Context) error {
-		limit, err := h.c.Store.LockApp(ctx, in.AppID)
+		app, err := h.c.Store.LockApp(ctx, in.AppID)
 		if err != nil {
 			return err
 		}
@@ -57,11 +57,17 @@ func (h createMeetingHandler) Handle(ctx context.Context, in CreateMeetingCmd) (
 			out = existing
 			return nil
 		}
+		// Only new rooms: one that exists keeps its capacity when the limit is
+		// lowered, and a retry still finds it.
+		spec, err := spec.Within(app.AppSettings)
+		if err != nil {
+			return err
+		}
 		openCount, err := h.c.Store.CountOpenSessions(ctx, in.AppID)
 		if err != nil {
 			return err
 		}
-		if openCount >= limit {
+		if openCount >= app.MaxOpen {
 			return meeting.ErrQuotaExceeded
 		}
 		node, err := h.c.Store.PlaceRoom(ctx, h.c.nodes(), spec.Capacity, nil)

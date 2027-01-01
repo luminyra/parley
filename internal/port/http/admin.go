@@ -13,7 +13,8 @@ import (
 )
 
 // AdminHandler exposes the Ward-authenticated operator HTTP API restricted to
-// explicitly delegated tenants. Enrollment additionally requires parley_enroll.
+// explicitly delegated tenants. Enrollment additionally requires parley_enroll,
+// and changing settings parley_settings.
 func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer, audience string, apps []string) (http.Handler, error) {
 	if issuer == "" || audience == "" || len(apps) == 0 {
 		return nil, errors.New("Parley admin requires a Ward issuer, audience and at least one tenant")
@@ -100,6 +101,29 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 		return queries.AdminOverview(r.Context(), app)
 	}))
 
+	mux.HandleFunc("GET /v1/admin/settings", delegated(func(r *http.Request, app string) (any, error) {
+		page, err := queries.AdminSettings(r.Context(), app)
+		if err != nil {
+			return nil, err
+		}
+		return struct {
+			meeting.AdminSettings
+			CanChange bool `json:"canChange"`
+		}{page, canChangeSettings(r)}, nil
+	}))
+
+	mux.HandleFunc("POST /v1/admin/settings", delegated(func(r *http.Request, app string) (any, error) {
+		if !canChangeSettings(r) {
+			return nil, meeting.ErrForbidden
+		}
+		var in meeting.AppSettings
+		if err := decodeBody(r, &in); err != nil {
+			return nil, err
+		}
+		operator, _ := ward.UserFromContext(r.Context())
+		return commands.UpdateSettings(r.Context(), meetings.UpdateSettingsCmd{AppID: app, Actor: operator.UserID, Settings: in})
+	}))
+
 	adminSessions := func(r *http.Request, app string) (any, error) {
 		q := r.URL.Query()
 		return queries.AdminSessions(r.Context(), meeting.AdminSessionFilter{
@@ -170,6 +194,11 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 func canEnroll(r *http.Request) bool {
 	id, ok := ward.FromContext(r.Context())
 	return ok && id.HasRole("parley_enroll")
+}
+
+func canChangeSettings(r *http.Request) bool {
+	id, ok := ward.FromContext(r.Context())
+	return ok && id.HasRole("parley_settings")
 }
 
 func canLink(r *http.Request) bool {

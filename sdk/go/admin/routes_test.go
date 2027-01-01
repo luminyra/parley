@@ -36,6 +36,8 @@ func TestRoutes(t *testing.T) {
 	check("GET /v1/admin/enrollments", result(c.Enrollment(ctx, operatorToken, "app")))
 	check("POST /v1/admin/enrollments", result(c.Enroll(ctx, operatorToken, "app")))
 	check("GET /v1/admin/overview", result(c.Overview(ctx, operatorToken, "app")))
+	check("GET /v1/admin/settings", result(c.Settings(ctx, operatorToken, "app")))
+	check("POST /v1/admin/settings", result(c.UpdateSettings(ctx, operatorToken, "app", admin.AppSettings{})))
 	check("GET /v1/admin/sessions", result(c.Sessions(ctx, operatorToken, "app", admin.SessionFilter{})))
 	check("GET /v1/admin/users/user/sessions", result(c.UserSessions(ctx, operatorToken, "app", "user", admin.SessionFilter{})))
 	check("GET /v1/admin/sessions/sid/people", result(c.People(ctx, operatorToken, "app", "sid", 1)))

@@ -83,12 +83,12 @@ func mapErr(err error) error {
 	return err
 }
 
-const sessionColumns = `id::text,meeting_id::text,owner_id,title,capacity,(ended_at IS NOT NULL OR expires_at<=clock_timestamp()),all_muted,media_kind,rtc_node,media_epoch,clock_timestamp()`
+const sessionColumns = `id::text,meeting_id::text,owner_id,title,capacity,(ended_at IS NOT NULL OR expires_at<=clock_timestamp()),all_muted,media_kind,rtc_node,media_epoch,clock_timestamp(),default_capacity`
 
 func scanSession(row pgx.Row) (meeting.Session, error) {
 	var ss meeting.Session
 	var kind string
-	err := row.Scan(&ss.ID, &ss.MeetingID, &ss.OwnerID, &ss.Title, &ss.Capacity, &ss.Closed, &ss.AllMuted, &kind, &ss.Node, &ss.Epoch, &ss.ReadAt)
+	err := row.Scan(&ss.ID, &ss.MeetingID, &ss.OwnerID, &ss.Title, &ss.Capacity, &ss.Closed, &ss.AllMuted, &kind, &ss.Node, &ss.Epoch, &ss.ReadAt, &ss.DefaultCapacity)
 	ss.MediaKind = meeting.MediaKind(kind)
 	return ss, mapErr(err)
 }
@@ -128,10 +128,11 @@ func (s *Store) AppExists(ctx context.Context, appID string) (bool, error) {
 	return exists, err
 }
 
-func (s *Store) LockApp(ctx context.Context, appID string) (int, error) {
-	var maxOpen int
-	err := s.q(ctx).QueryRow(ctx, `SELECT max_open FROM parley_apps WHERE id=$1 FOR UPDATE`, appID).Scan(&maxOpen)
-	return maxOpen, mapErr(err)
+func (s *Store) LockApp(ctx context.Context, appID string) (meeting.AppLimits, error) {
+	var app meeting.AppLimits
+	err := s.q(ctx).QueryRow(ctx, `SELECT max_open,max_participants,max_invitations,settings_revision FROM parley_apps WHERE id=$1 FOR UPDATE`, appID).
+		Scan(&app.MaxOpen, &app.MaxParticipants, &app.MaxInvitations, &app.Revision)
+	return app, mapErr(err)
 }
 
 func (s *Store) FindSessionByRequest(ctx context.Context, appID, requestID string) (meeting.Session, bool, error) {
@@ -167,8 +168,8 @@ func (s *Store) CountOpenSessions(ctx context.Context, appID string) (int, error
 func (s *Store) InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec, node string) (meeting.Session, error) {
 	return scanSession(s.q(ctx).QueryRow(
 		ctx,
-		`INSERT INTO parley_sessions(id,meeting_id,app_id,request_id,title,owner_id,capacity,media_kind,rtc_node) VALUES(gen_random_uuid(),gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7) RETURNING `+sessionColumns,
-		appID, spec.RequestID, spec.Title, spec.OwnerID, spec.Capacity, string(spec.MediaKind), node,
+		`INSERT INTO parley_sessions(id,meeting_id,app_id,request_id,title,owner_id,capacity,media_kind,rtc_node,default_capacity) VALUES(gen_random_uuid(),gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+sessionColumns,
+		appID, spec.RequestID, spec.Title, spec.OwnerID, spec.Capacity, string(spec.MediaKind), node, spec.DefaultCapacity,
 	))
 }
 

@@ -65,6 +65,48 @@ func TestCreateSessionSpecNormalizationAndInvariants(t *testing.T) {
 	}
 }
 
+func TestAppSettings(t *testing.T) {
+	for _, tc := range []struct {
+		participants, invitations int
+		valid                     bool
+	}{{100, 500, true}, {2, 1, true}, {1, 500, false}, {101, 500, false}, {100, 0, false}, {100, 501, false}} {
+		err := AppSettings{MaxParticipants: tc.participants, MaxInvitations: tc.invitations, Revision: 1}.Validate()
+		if (err == nil) != tc.valid {
+			t.Errorf("%d participants, %d invitations: %v", tc.participants, tc.invitations, err)
+		}
+	}
+
+	app := AppSettings{MaxParticipants: 12, MaxInvitations: 500, Revision: 2}
+	spec := func(kind MediaKind, capacity int) CreateSessionSpec {
+		t.Helper()
+		out, err := CreateSessionSpec{RequestID: "r", OwnerID: "o", Title: "t", MediaKind: kind, Capacity: capacity}.NormalizeAndValidate(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		kind            MediaKind
+		capacity, wants int
+	}{{MediaKindVideo, 0, 12}, {MediaKindVideo, 12, 12}, {MediaKindAudio, 5, 5}, {"", 0, 2}} {
+		if got, err := spec(tc.kind, tc.capacity).Within(app); err != nil || got.Capacity != tc.wants {
+			t.Errorf("%q with %d: got %d, %v", tc.kind, tc.capacity, got.Capacity, err)
+		}
+	}
+	if _, err := spec(MediaKindVideo, 13).Within(app); !errors.Is(err, ErrQuotaExceeded) {
+		t.Errorf("over the limit: %v", err)
+	}
+
+	room := Session{OwnerID: "o", Title: "t", MediaKind: MediaKindVideo, Capacity: 12, DefaultCapacity: true}
+	if !room.MatchesCreateSpec(spec(MediaKindVideo, 0)) || room.MatchesCreateSpec(spec(MediaKindVideo, 50)) {
+		t.Error("a retry without a capacity must find its room, and another capacity must not")
+	}
+	room.DefaultCapacity = false
+	if room.MatchesCreateSpec(spec(MediaKindVideo, 0)) {
+		t.Error("a request without a capacity found a room that asked for one")
+	}
+}
+
 func TestSessionPermissionsAndJoinIntents(t *testing.T) {
 	inv := Session{ID: "s1", OwnerID: "host", Capacity: 2}
 	if err := inv.EnsureOpenInvitation(); err != nil {
@@ -73,8 +115,12 @@ func TestSessionPermissionsAndJoinIntents(t *testing.T) {
 	if err := inv.EnsureOpenManaged(); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("got %v, want ErrForbidden", err)
 	}
-	if err := inv.CanInvite(MaxInvitationsPerSession); !errors.Is(err, ErrQuotaExceeded) {
+	lowered := AppSettings{MaxParticipants: 100, MaxInvitations: 3, Revision: 2}
+	if err := inv.CanInvite(3, lowered); !errors.Is(err, ErrQuotaExceeded) {
 		t.Fatalf("got %v, want ErrQuotaExceeded", err)
+	}
+	if err := inv.CanInvite(2, lowered); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 	if err := inv.HasGuestSeat(1); !errors.Is(err, ErrFull) {
 		t.Fatalf("got %v, want ErrFull", err)
