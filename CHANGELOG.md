@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Swift and Kotlin SDKs reach `turns:` relays whose certificate comes from an authority that WebRTC does not ship, such as Let's Encrypt. The system verifies the chain and the host name first, and WebRTC then accepts only that certificate.
+- The Swift and Kotlin SDKs no longer wait for network interfaces that lead nowhere. They stop gathering candidates 200 ms after the first relay address, or after 3 seconds.
+
 ## [0.4.3] - 2027-01-01
 
 Released as `v0.4.3`.

@@ -6,7 +6,6 @@ import dev.luminyra.parley.PeerEvent
 import dev.luminyra.parley.PeerFactory
 import dev.luminyra.parley.VoicePeer
 import kotlin.coroutines.resume
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -18,6 +17,7 @@ import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionDependencies
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
@@ -45,7 +45,7 @@ private class WebRtcPeer(
     private val audio: JavaAudioDeviceModule.Builder.() -> Unit,
 ) : VoicePeer {
     override val events = Channel<PeerEvent>(Channel.UNLIMITED)
-    private val gathered = CompletableDeferred<Unit>()
+    private val gathered = Gathering()
 
     private var device: JavaAudioDeviceModule? = null
     private var factory: PeerConnectionFactory? = null
@@ -56,6 +56,7 @@ private class WebRtcPeer(
     private var packets = 0L
 
     override suspend fun offer(): String = withContext(Dispatchers.IO) {
+        RelayTrust.shared.prepare(ice)
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions(),
         )
@@ -73,7 +74,9 @@ private class WebRtcPeer(
         device.setAudioRecordEnabled(false)
         val factory = PeerConnectionFactory.builder().setAudioDeviceModule(device).createPeerConnectionFactory()
             .also { this@WebRtcPeer.factory = it }
-        val connection = checkNotNull(factory.createPeerConnection(PeerConnection.RTCConfiguration(ice), Observer()))
+        val dependencies = PeerConnectionDependencies.builder(Observer())
+            .setSSLCertificateVerifier(RelayTrust.shared).createPeerConnectionDependencies()
+        val connection = checkNotNull(factory.createPeerConnection(PeerConnection.RTCConfiguration(ice), dependencies))
             .also { this@WebRtcPeer.connection = it }
         val source = factory.createAudioSource(MediaConstraints()).also { this@WebRtcPeer.source = it }
         val track = factory.createAudioTrack("microphone", source).also { this@WebRtcPeer.track = it }
@@ -164,13 +167,15 @@ private class WebRtcPeer(
         }
 
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
-            if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.complete(Unit)
+            if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.complete()
         }
 
         override fun onSignalingChange(state: PeerConnection.SignalingState?) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) = Unit
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-        override fun onIceCandidate(candidate: IceCandidate?) = Unit
+        override fun onIceCandidate(candidate: IceCandidate?) {
+            candidate?.let { gathered.candidate(it.sdp) }
+        }
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
         override fun onAddStream(stream: MediaStream?) = Unit
         override fun onRemoveStream(stream: MediaStream?) = Unit

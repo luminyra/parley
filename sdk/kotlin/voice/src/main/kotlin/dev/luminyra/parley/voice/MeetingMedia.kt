@@ -14,6 +14,7 @@ import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionDependencies
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpParameters
 import org.webrtc.RtpTransceiver
@@ -80,7 +81,7 @@ internal class MeetingMedia(
             traceStart?.let { Log.d(FIRST_MEDIA_TAG, "${source.wire} $phase ${SystemClock.elapsedRealtime() - it} ms") }
         }
 
-        private val gathered = CompletableDeferred<Unit>()
+        private val gathered = Gathering()
         private var pc: PeerConnection? = null
         private var sendTrack: MediaStreamTrack? = null
         private var audio: AudioSource? = null
@@ -94,11 +95,12 @@ internal class MeetingMedia(
         private var closed = false
 
         suspend fun offer(capture: MeetingCapture?, videoLayers: Boolean, connectionChanged: (PeerConnection.PeerConnectionState) -> Unit): String {
+            RelayTrust.shared.prepare(ice)
             val factory = initialize()
             milestone("factory-ready")
             val observer = object : PeerConnection.Observer {
                 override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
-                    if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.complete(Unit)
+                    if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.complete()
                 }
                 override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
                     connectionChanged(state)
@@ -106,14 +108,15 @@ internal class MeetingMedia(
                 override fun onSignalingChange(state: PeerConnection.SignalingState?) = Unit
                 override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) = Unit
                 override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-                override fun onIceCandidate(candidate: IceCandidate?) = Unit
+                override fun onIceCandidate(candidate: IceCandidate?) { candidate?.let { gathered.candidate(it.sdp) } }
                 override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
                 override fun onAddStream(stream: MediaStream?) = Unit
                 override fun onRemoveStream(stream: MediaStream?) = Unit
                 override fun onDataChannel(channel: DataChannel?) = Unit
                 override fun onRenegotiationNeeded() = Unit
             }
-            val connection = checkNotNull(factory.createPeerConnection(PeerConnection.RTCConfiguration(ice), observer)).also { pc = it }
+            val dependencies = PeerConnectionDependencies.builder(observer).setSSLCertificateVerifier(RelayTrust.shared).createPeerConnectionDependencies()
+            val connection = checkNotNull(factory.createPeerConnection(PeerConnection.RTCConfiguration(ice), dependencies)).also { pc = it }
             val direction = if (publish) RtpTransceiver.RtpTransceiverDirection.SEND_ONLY else RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
             val init = if (videoLayers && publish && capture != null && source != MeetingSource.Microphone &&
                 minOf(capture.width, capture.height) >= 270 && maxOf(capture.width, capture.height) >= 480) {

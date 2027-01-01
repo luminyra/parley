@@ -54,6 +54,7 @@ let voiceQueue = DispatchQueue(label: "ai.luminyra.parley.voice", qos: .userInit
     let events: AsyncStream<LinkEvent>
     private let out: AsyncStream<LinkEvent>.Continuation
     private let observer = PeerObserver()
+    private let ice: VoiceICE
     private let pc: RTCPeerConnection
     private let track: RTCAudioTrack
     private let socket: URLSessionWebSocketTask
@@ -75,7 +76,9 @@ let voiceQueue = DispatchQueue(label: "ai.luminyra.parley.voice", qos: .userInit
             RTCIceServer(urlStrings: $0.urls, username: $0.username, credential: $0.credential)
         }
         let none = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        guard let pc = factory.peerConnection(with: config, constraints: none, delegate: observer) else { return nil }
+        guard let pc = factory.peerConnection(with: config, constraints: none, certificateVerifier: RelayTrust.shared, delegate: observer)
+        else { return nil }
+        self.ice = ice
         // 降噪会把测试用的纯音当噪声滤掉。
         let raw = ["googEchoCancellation", "googNoiseSuppression", "googAutoGainControl", "googHighpassFilter"]
         let source = factory.audioSource(with: device == nil ? none : RTCMediaConstraints(
@@ -134,8 +137,9 @@ let voiceQueue = DispatchQueue(label: "ai.luminyra.parley.voice", qos: .userInit
     /// v1 不做 trickle：先收集完候选，再连信令，票在路上的时间最短。
     private func negotiate(token: String) async throws {
         let audioOnly = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        await RelayTrust.shared.prepare(ice)
         try await pc.setLocalDescription(try await pc.offer(for: audioOnly))
-        if pc.iceGatheringState != .complete { for await _ in observer.gathered { break } }
+        if pc.iceGatheringState != .complete { await observer.candidates() }
         try Task.checkCancellation()
         guard let sdp = pc.localDescription?.sdp else { throw URLError(.cannotConnectToHost) }
         socket.resume()
@@ -194,9 +198,11 @@ extension Inbound {
 /// 回调来自 WebRTC 的线程。用流转到主线程，保住先后顺序。
 final class PeerObserver: NSObject, RTCPeerConnectionDelegate {
     let states: AsyncStream<RTCPeerConnectionState>
-    let gathered: AsyncStream<Void>
+    private let gathered: AsyncStream<Gathered>
     private let state: AsyncStream<RTCPeerConnectionState>.Continuation
-    private let gather: AsyncStream<Void>.Continuation
+    private let gather: AsyncStream<Gathered>.Continuation
+
+    private enum Gathered { case relay, enough }
 
     override init() {
         (states, state) = AsyncStream.makeStream()
@@ -208,9 +214,26 @@ final class PeerObserver: NSObject, RTCPeerConnectionDelegate {
         gather.finish()
     }
 
+    /// 等到收集完。手机上常有走不通的网卡（VPN、虚拟网卡），要等几十秒才算失败，
+    /// 所以有了中继地址就只再等一小会儿，一直没有也最多等 3 秒。
+    @MainActor func candidates() async {
+        let late = enough(after: .seconds(3))
+        var soon: Task<Void, Never>?
+        for await event in gathered {
+            if event == .enough { break }
+            soon = soon ?? enough(after: .milliseconds(200))
+        }
+        late.cancel()
+        soon?.cancel()
+    }
+
+    private func enough(after time: Duration) -> Task<Void, Never> {
+        Task { [gather] in if (try? await Task.sleep(for: time)) != nil { gather.yield(.enough) } }
+    }
+
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCPeerConnectionState) { state.yield(newState) }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
-        if newState == .complete { gather.yield() }
+        if newState == .complete { gather.yield(.enough) }
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
@@ -218,7 +241,9 @@ final class PeerObserver: NSObject, RTCPeerConnectionDelegate {
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+        if candidate.sdp.contains(" typ relay") { gather.yield(.relay) }
+    }
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
 }

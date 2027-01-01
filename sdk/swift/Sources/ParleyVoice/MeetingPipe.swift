@@ -8,6 +8,7 @@ import Foundation
     let remoteID: String?
     var layer: MeetingVideoLayer?
     let observer = PeerObserver()
+    private let ice: VoiceICE
     let pc: RTCPeerConnection
     let capture = MeetingCapture()
     var local: RTCMediaStreamTrack?
@@ -24,12 +25,14 @@ import Foundation
     init(source: MeetingSource, remoteID: String?, factory: RTCPeerConnectionFactory, ice: VoiceICE) throws {
         self.source = source
         self.remoteID = remoteID
+        self.ice = ice
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
         config.continualGatheringPolicy = .gatherOnce
         config.iceTransportPolicy = ice.relayOnly ? .relay : .all
         config.iceServers = ice.servers.map { RTCIceServer(urlStrings: $0.urls, username: $0.username, credential: $0.credential) }
-        guard let pc = factory.peerConnection(with: config, constraints: Self.none, delegate: observer) else { throw MeetingError.unavailable }
+        guard let pc = factory.peerConnection(with: config, constraints: Self.none,
+                                              certificateVerifier: RelayTrust.shared, delegate: observer) else { throw MeetingError.unavailable }
         self.pc = pc
     }
 
@@ -59,8 +62,9 @@ import Foundation
     }
 
     func localSDP() async throws -> String {
+        await RelayTrust.shared.prepare(ice)
         try await pc.setLocalDescription(try await pc.offer(for: Self.none))
-        if pc.iceGatheringState != .complete { for await _ in observer.gathered { break } }
+        if pc.iceGatheringState != .complete { await observer.candidates() }
         try Task.checkCancellation()
         guard let sdp = pc.localDescription?.sdp else { throw MeetingError.unavailable }
         return sdp
