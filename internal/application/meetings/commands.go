@@ -46,6 +46,7 @@ type commandSet struct {
 	observeMemberPresence writ.Command[ObserveMemberPresenceCmd, meeting.MemberPresenceSnapshot]
 	muteMember            writ.Command[MuteMemberCmd, AppliedResult]
 	disconnectMember      writ.Command[DisconnectMemberCmd, AppliedResult]
+	setSpeech             writ.Command[SetSpeechCmd, AppliedResult]
 	linkUser              writ.Command[LinkUserCmd, UserLinkResult]
 	unlinkUser            writ.Command[UnlinkUserCmd, UserLinkResult]
 	reconcileSession      writ.Command[ReconcileSessionCmd, struct{}]
@@ -82,6 +83,7 @@ func (c *Commands) init() *commandSet {
 			observeMemberPresence: writ.NewCommand("meetings.ObserveMemberPresence", observeMemberPresenceHandler{c}, layers()...),
 			muteMember:            writ.NewCommand("meetings.MuteMember", muteMemberHandler{c}, layers()...),
 			disconnectMember:      writ.NewCommand("meetings.DisconnectMember", disconnectMemberHandler{c}, layers()...),
+			setSpeech:             writ.NewCommand("meetings.SetSpeech", setSpeechHandler{c}, layers()...),
 			linkUser:              writ.NewCommand("meetings.LinkUser", linkUserHandler{c}, layers()...),
 			unlinkUser:            writ.NewCommand("meetings.UnlinkUser", unlinkUserHandler{c}, layers()...),
 			reconcileSession:      writ.NewCommand("meetings.ReconcileSession", reconcileSessionHandler{c}, layers()...),
@@ -138,6 +140,8 @@ func (c *Commands) issueTicket(ctx context.Context, appID, sessionID string, pla
 			}
 		}
 		current, due, err := plan(ctx, ss)
+		// The node got a later request on its own, and keeps that one.
+		current.Speech = intent.Speech
 		if err != nil || !due || current != intent {
 			refusal = err
 			return nil // Keep the requeued cleanup.
@@ -191,6 +195,7 @@ func toMediaJoin(intent meeting.JoinIntent) media.Join {
 		Generation:  intent.Generation,
 		Epoch:       intent.Epoch,
 		Node:        intent.Node,
+		Speech:      media.Speech(intent.Speech),
 	}
 }
 
@@ -241,6 +246,7 @@ func toDomainSnapshot(snap media.Snapshot) meeting.MediaSnapshot {
 	return meeting.MediaSnapshot{
 		Exists:      snap.Exists,
 		Connections: conns,
+		Speech:      meeting.Speech(snap.Speech),
 	}
 }
 

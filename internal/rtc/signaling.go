@@ -168,6 +168,9 @@ func (n *Node) Shutdown(ctx context.Context) error {
 	if n.closeMux != nil {
 		defer n.closeMux()
 	}
+	if n.speech != nil {
+		defer n.stopSpeech(ctx)
+	}
 	n.signaling.Drain()
 	n.mu.Lock()
 	if n.lifetime.Err() == nil {

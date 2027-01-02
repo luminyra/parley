@@ -83,12 +83,12 @@ func mapErr(err error) error {
 	return err
 }
 
-const sessionColumns = `id::text,meeting_id::text,owner_id,title,capacity,(ended_at IS NOT NULL OR expires_at<=clock_timestamp()),all_muted,media_kind,rtc_node,media_epoch,clock_timestamp(),default_capacity`
+const sessionColumns = `id::text,meeting_id::text,owner_id,title,capacity,(ended_at IS NOT NULL OR expires_at<=clock_timestamp()),all_muted,media_kind,rtc_node,media_epoch,clock_timestamp(),default_capacity,speech,speech_revision`
 
 func scanSession(row pgx.Row) (meeting.Session, error) {
 	var ss meeting.Session
 	var kind string
-	err := row.Scan(&ss.ID, &ss.MeetingID, &ss.OwnerID, &ss.Title, &ss.Capacity, &ss.Closed, &ss.AllMuted, &kind, &ss.Node, &ss.Epoch, &ss.ReadAt, &ss.DefaultCapacity)
+	err := row.Scan(&ss.ID, &ss.MeetingID, &ss.OwnerID, &ss.Title, &ss.Capacity, &ss.Closed, &ss.AllMuted, &kind, &ss.Node, &ss.Epoch, &ss.ReadAt, &ss.DefaultCapacity, &ss.Speech.On, &ss.Speech.Revision)
 	ss.MediaKind = meeting.MediaKind(kind)
 	return ss, mapErr(err)
 }
@@ -228,6 +228,12 @@ func (s *Store) UpdateSessionAllMuted(ctx context.Context, sessionID string, all
 	}
 	_, err := s.q(ctx).Exec(ctx, `UPDATE parley_guests SET apply_after=now() WHERE session_id=$1 AND state='admitted'`, sessionID)
 	return err
+}
+
+func (s *Store) UpdateSessionSpeech(ctx context.Context, sessionID string, on bool) (meeting.Speech, error) {
+	want := meeting.Speech{On: on}
+	err := s.q(ctx).QueryRow(ctx, `UPDATE parley_sessions SET speech=$2,speech_revision=speech_revision+1,check_after=now() WHERE id=$1 RETURNING speech_revision`, sessionID, on).Scan(&want.Revision)
+	return want, mapErr(err)
 }
 
 // RenewManagedSession extends expiry by 24h at most hourly.

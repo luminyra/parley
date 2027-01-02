@@ -9,6 +9,10 @@ import (
 
 var ErrUnavailable = errors.New("media unavailable")
 
+// ErrSpeechUnsupported means that the node has nowhere to deliver speech to, or
+// is too old to record any.
+var ErrSpeechUnsupported = errors.New("speech capture unsupported")
+
 // Room addresses a session's room on the node it is assigned to. The epoch grows
 // with every assignment, so a call meant for an earlier one has no effect on the
 // room as it is now, and a node cannot serve a room that has moved on.
@@ -37,6 +41,14 @@ type Join struct {
 	Generation              int64  // positive for one managed membership, including its ticket refreshes
 	Epoch                   int64  `json:",omitempty"`
 	Node                    string `json:"-"`
+	Speech                  Speech `json:",omitzero"`
+}
+
+// Speech says whether the application wants what is said in a room. The revision
+// grows with every request, and a node ignores those before the one it has.
+type Speech struct {
+	On       bool
+	Revision int64
 }
 
 const (
@@ -112,4 +124,5 @@ func (c Connection) MatchesMember(policy, role string, microphone bool) bool {
 type Snapshot struct {
 	Exists      bool
 	Connections []Connection
+	Speech      Speech `json:",omitzero"` // also of a room where nobody is connected
 }

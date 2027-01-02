@@ -21,7 +21,8 @@ func (n *Node) roomsInUseLocked() int {
 }
 
 // Drain takes no new rooms from now on, and waits until those in use have ended
-// or ctx does. Participants can still join and rejoin a room in use.
+// and their speech is delivered, or ctx does. Participants can still join and
+// rejoin a room in use.
 func (n *Node) Drain(ctx context.Context) {
 	n.mu.Lock()
 	n.draining = true
@@ -32,6 +33,9 @@ func (n *Node) Drain(ctx context.Context) {
 	for {
 		left := n.forgetIdleRooms()
 		if left == 0 {
+			if n.speech != nil {
+				_ = n.finishSpeech(ctx) // Shutdown reports what is lost.
+			}
 			slog.Info("drained")
 			return
 		}

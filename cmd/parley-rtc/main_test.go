@@ -20,7 +20,7 @@ import (
 
 func configureRTC(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"PUBLIC_URL", "UDP_PORT", "UDP_MIN", "UDP_MAX", "ADVERTISE_IP", "BROWSER_ORIGINS", "ADMISSION_URL", "ADMISSION_KEY", "TRUSTED_PROXIES", "DRAIN_WAIT"} {
+	for _, key := range []string{"PUBLIC_URL", "UDP_PORT", "UDP_MIN", "UDP_MAX", "ADVERTISE_IP", "BROWSER_ORIGINS", "ADMISSION_URL", "ADMISSION_KEY", "SPEECH_URL", "SPEECH_KEY", "TRUSTED_PROXIES", "DRAIN_WAIT"} {
 		t.Setenv("PARLEY_RTC_"+key, "")
 	}
 	t.Setenv("PARLEY_RTC_KEY", strings.Repeat("k", 32))

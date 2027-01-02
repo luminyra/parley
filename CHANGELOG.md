@@ -5,6 +5,7 @@
 ### Added
 
 - The meeting clients report who is speaking, by participant `sid` and including yourself: `onSpeaking` in `joinMeeting`, `MeetingCall.onSpeaking` and `speaking` in Swift, and `NativeMeetingState.speaking` in Kotlin. They read the audio levels that WebRTC already measures, and only while somebody listens. A browser that does not report levels never makes anybody speak.
+- An application can have what is said in a managed meeting delivered to it, for a transcript: `POST /v1/backend/sessions/{sid}/speech` with `{"on":true}`. The RTC node sends the speech of each person, cut at pauses, as Ogg Opus files to `PARLEY_RTC_SPEECH_URL` with `PARLEY_RTC_SPEECH_KEY`, and says when a meeting has no more. It keeps speech in memory only, up to 16 MiB for each room and 64 MiB in all. Without both variables it records nothing, and the request fails with `PARLEY_SPEECH_UNSUPPORTED`. Run `parley migrate` before updating the control plane, and update the RTC nodes as well.
 
 ### Fixed
 

@@ -179,6 +179,12 @@ func (f *fakeStore) UpdateSessionAllMuted(_ context.Context, sessionID string, a
 	f.sessions[sessionID] = ss
 	return nil
 }
+func (f *fakeStore) UpdateSessionSpeech(_ context.Context, sessionID string, on bool) (meeting.Speech, error) {
+	ss := f.sessions[sessionID]
+	ss.Speech = meeting.Speech{On: on, Revision: ss.Speech.Revision + 1}
+	f.sessions[sessionID] = ss
+	return ss.Speech, nil
+}
 func (f *fakeStore) RenewManagedSession(_ context.Context, _ string) error { return nil }
 func (f *fakeStore) ExpireOverdueSessions(_ context.Context) error         { return nil }
 func (f *fakeStore) PlaceRoom(_ context.Context, nodes []string, _ int, _ *meeting.Session) (string, error) {
@@ -363,6 +369,9 @@ func (m *unavailableMedia) Mute(context.Context, media.Room, string, bool) (time
 }
 func (m *unavailableMedia) Remove(context.Context, media.Room, string, int64) (time.Duration, error) {
 	return 0, nil
+}
+func (m *unavailableMedia) Speech(context.Context, media.Room, media.Speech) error {
+	return media.ErrUnavailable
 }
 func (m *unavailableMedia) Close(_ context.Context, r media.Room) error {
 	m.closed = append(m.closed, r.SessionID)

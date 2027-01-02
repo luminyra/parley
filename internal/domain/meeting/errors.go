@@ -34,6 +34,9 @@ var (
 	ErrMediaUnavailable     = &Error{Code: "PARLEY_MEDIA_UNAVAILABLE", refusal: false}
 	ErrIdentityUnavailable  = &Error{Code: "PARLEY_IDENTITY_UNAVAILABLE", refusal: false}
 	ErrDirectoryUnavailable = &Error{Code: "PARLEY_DIRECTORY_UNAVAILABLE", refusal: false}
+	// ErrSpeechUnsupported means that the room's RTC node has no address to
+	// deliver speech to. Trying again does not help.
+	ErrSpeechUnsupported = &Error{Code: "PARLEY_SPEECH_UNSUPPORTED", refusal: false}
 )
 
 // IsRefusal classifies domain errors for writ.Log so caller refusals log at

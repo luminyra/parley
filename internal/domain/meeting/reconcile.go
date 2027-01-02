@@ -70,6 +70,7 @@ func (c MediaConnection) MatchesMember(policy MediaKind, role Role, microphone b
 type MediaSnapshot struct {
 	Exists      bool
 	Connections []MediaConnection
+	Speech      Speech
 }
 
 // ObservedPresence is a normalized live connection to persist in presence history.

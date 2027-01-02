@@ -34,6 +34,9 @@ func (h reconcileSessionHandler) Handle(ctx context.Context, in ReconcileSession
 			return h.c.applyRoomView(ctx, ss, view)
 		})
 	}
+	if err == nil && view.session.NeedsSpeech(view.snapshot.Speech) {
+		err = h.c.applySpeech(ctx, in.AppID, mediaRoom(view.session), view.session.Speech)
+	}
 	if errors.Is(err, meeting.ErrSessionEnded) {
 		return struct{}{}, nil
 	}

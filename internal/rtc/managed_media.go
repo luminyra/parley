@@ -258,7 +258,9 @@ func (n *Node) negotiate(t *mediaPipe, raw string) bool {
 	if t.stopped.Load() || !valid {
 		return false
 	}
-	pc, err := n.newPeerConnection(up, func() { n.fail(t, "transport_failed") })
+	limit := newStreamLimit(up, func() { n.fail(t, "transport_failed") })
+	limit.levels = up && t.source == "microphone" && n.speech != nil
+	pc, err := n.connect(limit)
 	if err != nil {
 		return false
 	}
@@ -290,7 +292,7 @@ func (n *Node) negotiate(t *mediaPipe, raw string) bool {
 		}
 	})
 	if up {
-		pc.OnTrack(func(in *webrtc.TrackRemote, _ *webrtc.RTPReceiver) { n.forward(t, in) })
+		pc.OnTrack(func(in *webrtc.TrackRemote, r *webrtc.RTPReceiver) { n.forward(t, in, audioLevelID(r)) })
 	} else {
 		// SetRemoteDescription matches this transceiver to the offered receive-only
 		// media line, without introducing an additional transceiver.
@@ -368,7 +370,7 @@ func (n *Node) negotiate(t *mediaPipe, raw string) bool {
 	}
 	return true
 }
-func (n *Node) forward(t *mediaPipe, in *webrtc.TrackRemote) {
+func (n *Node) forward(t *mediaPipe, in *webrtc.TrackRemote, level uint8) {
 	if !strings.EqualFold(in.Codec().MimeType, sourceCodec(t.source).MimeType) {
 		go n.fail(t, "unsupported_codec")
 		return
@@ -385,6 +387,8 @@ func (n *Node) forward(t *mediaPipe, in *webrtc.TrackRemote) {
 		return
 	}
 	t.owner.room.tracks[t.trackID] = t
+	t.level = level
+	n.recordLocked(t)
 	t.owner.room.notify()
 	n.mu.Unlock()
 	var raw [receiveMTU]byte
@@ -398,6 +402,9 @@ func (n *Node) forward(t *mediaPipe, in *webrtc.TrackRemote) {
 			return
 		}
 		t.relayPacket(&pkt, layer)
+		if tap := t.tap.Load(); tap != nil {
+			tap.push(&pkt, time.Now())
+		}
 	}
 	go n.fail(t, "source_ended")
 }

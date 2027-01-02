@@ -26,6 +26,9 @@ type Media interface {
 	// Mute sets a guest's microphone permission. For a managed member it only
 	// stops the current publication, and muted must be true.
 	Mute(ctx context.Context, room media.Room, identity string, muted bool) (time.Duration, error)
+	// Speech has the node deliver what is said in a managed room to the
+	// application, or stop that. media.ErrSpeechUnsupported is final.
+	Speech(ctx context.Context, room media.Room, want media.Speech) error
 	Close(ctx context.Context, room media.Room) error
 	// Leave closes a room that another node has taken over. Its participants are
 	// told to reconnect, not that the meeting is over.
@@ -66,6 +69,9 @@ type Store interface {
 	MarkSessionMediaStarted(ctx context.Context, sessionID string) error
 	MarkSessionEnded(ctx context.Context, sessionID string) error
 	UpdateSessionAllMuted(ctx context.Context, sessionID string, allMuted bool) error
+	// UpdateSessionSpeech stores a request under the next revision, and has the
+	// session checked soon in case the node does not get it.
+	UpdateSessionSpeech(ctx context.Context, sessionID string, on bool) (meeting.Speech, error)
 	RenewManagedSession(ctx context.Context, sessionID string) error
 	ExpireOverdueSessions(ctx context.Context) error
 	// PlaceRoom picks the node with the most unreserved seats that can hold

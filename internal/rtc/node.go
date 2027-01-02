@@ -85,6 +85,7 @@ type Node struct {
 	offers           chan struct{}
 	pipes            int
 	draining         bool
+	speech           *speechCapture // nil without an application to deliver to
 }
 
 // SetVideoSubscriptionTrace installs an optional test observer before serving peers.
@@ -107,14 +108,7 @@ func NewWithNetwork(publicURL, key string, network NetworkConfig) (*Node, error)
 	if u.Scheme == "wss" {
 		scheme = "https"
 	}
-	m := &webrtc.MediaEngine{}
-	if e = m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: opus, PayloadType: 111}, webrtc.RTPCodecTypeAudio); e != nil {
-		return nil, e
-	}
-	if e = m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: vp8, PayloadType: 96}, webrtc.RTPCodecTypeVideo); e != nil {
-		return nil, e
-	}
-	interceptors, e := newInterceptors(m)
+	m, interceptors, e := newMediaEngine()
 	if e != nil {
 		return nil, e
 	}
@@ -173,6 +167,19 @@ func NewWithNetwork(publicURL, key string, network NetworkConfig) (*Node, error)
 	}
 	return n, nil
 }
+
+func newMediaEngine() (*webrtc.MediaEngine, *interceptor.Registry, error) {
+	m := &webrtc.MediaEngine{}
+	if err := m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: opus, PayloadType: 111}, webrtc.RTPCodecTypeAudio); err != nil {
+		return nil, nil, err
+	}
+	if err := m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: vp8, PayloadType: 96}, webrtc.RTPCodecTypeVideo); err != nil {
+		return nil, nil, err
+	}
+	interceptors, err := newInterceptors(m)
+	return m, interceptors, err
+}
+
 func (n *Node) issue(j media.Join) (media.Ticket, bool) {
 	if j.Policy != "" || (j.Role != "" && j.Role != "host" && j.Role != "guest") || j.Generation != 0 {
 		return media.Ticket{}, false
@@ -246,6 +253,19 @@ func (n *Node) command(cmd string, t native.Target) media.Snapshot {
 }
 
 func (n *Node) applyCommand(cmd string, t native.Target) (media.Snapshot, bool) {
+	snap, ok := n.applyRoomCommand(cmd, t)
+	if n.speech != nil {
+		switch cmd {
+		case "close":
+			n.closeSpeech(t)
+		case "snapshot":
+			snap.Speech = n.speechState(t)
+		}
+	}
+	return snap, ok
+}
+
+func (n *Node) applyRoomCommand(cmd string, t native.Target) (media.Snapshot, bool) {
 	n.mu.Lock()
 	if managed := n.v2Rooms[t.SessionID]; managed != nil {
 		if !current(cmd, t.Epoch, managed.epoch) {
@@ -327,6 +347,29 @@ func (n *Node) Admin() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(n.status())
+	})
+	mux.HandleFunc("POST /v1/speech", func(w http.ResponseWriter, r *http.Request) {
+		if !n.controls(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var t native.Target
+		body := trans.JSONBody{MaxBytes: maxControlBytes}
+		if body.Decode(r.Body, &t) != nil || !validID(t.SessionID) || t.Speech == nil || t.Speech.Revision <= 0 {
+			http.Error(w, "invalid target", http.StatusBadRequest)
+			return
+		}
+		switch n.setSpeech(t) {
+		case speechUnsupported:
+			// The same answer as from a node that does not know the request.
+			http.Error(w, "speech is not configured", http.StatusNotFound)
+		case speechElsewhere:
+			http.Error(w, "the room is not on this node in that assignment", http.StatusConflict)
+		default:
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"applied":true}`))
+		}
 	})
 	for _, cmd := range []string{"issue", "managed-issue", "snapshot", "mute", "mute-microphone", "remove", "close"} {
 		route := "POST /v1/" + cmd

@@ -78,6 +78,8 @@ type mediaPipe struct {
 	drained    chan struct{}  // created by dropLocked; includes dependent subscribers
 	subs       sync.WaitGroup // Add while routable under Node.mu, Wait after publication removal
 	timer      *time.Timer
+	level      uint8                     // ID of the audio level extension, guarded by Node.mu
+	tap        atomic.Pointer[speechTap] // while a microphone is recorded, changed under Node.mu
 }
 
 func (pub *mediaPipe) changeListener(sub *mediaPipe, add bool) {
@@ -138,6 +140,7 @@ func (n *Node) issueManaged(j media.Join) (media.Ticket, bool) {
 	if p := r.peers[j.Identity]; p != nil && j.Generation < p.grant.Generation {
 		return media.Ticket{}, false
 	}
+	n.joinSpeechLocked(j)
 	if h, ok := r.tickets[j.Identity]; ok {
 		if j.Generation < n.v2Tickets[h].join.Generation {
 			return media.Ticket{}, false
@@ -222,6 +225,7 @@ func (n *Node) dropLocked(t *mediaPipe, c *retirement) {
 				enc.pendingPLI.Stop()
 			}
 		}
+		t.stopRecording(true)
 		delete(p.room.tracks, t.trackID)
 		if subs := t.listeners.Swap(nil); subs != nil {
 			for _, sub := range *subs {

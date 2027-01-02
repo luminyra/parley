@@ -165,7 +165,8 @@ func (c *Client) Issue(ctx context.Context, j media.Join) (media.Ticket, error) 
 }
 
 // Target is the body of every request about an existing room. Nodes ignore the
-// fields they do not know: Generation, Epoch and Moved came after 0.3.0.
+// fields they do not know: Generation, Epoch and Moved came after 0.3.0, Speech
+// after 0.5.0.
 type Target struct {
 	SessionID, Identity string
 	Muted               bool
@@ -176,6 +177,8 @@ type Target struct {
 	Epoch int64 `json:",omitempty"`
 	// Moved closes a room without telling its participants that it is over.
 	Moved bool `json:",omitempty"`
+	// Speech is what /v1/speech asks for.
+	Speech *media.Speech `json:",omitempty"`
 }
 
 func target(r media.Room) Target { return Target{SessionID: r.SessionID, Epoch: r.Epoch} }
@@ -219,6 +222,17 @@ func (c *Client) Mute(ctx context.Context, r media.Room, identity string, muted 
 		t.Muted, path = false, "/v1/mute-microphone"
 	}
 	return 0, c.call(ctx, r.Node, path, t, nil)
+}
+
+// Speech turns the delivery of what is said in a managed room on or off.
+func (c *Client) Speech(ctx context.Context, r media.Room, want media.Speech) error {
+	t := target(r)
+	t.Speech = &want
+	err := c.call(ctx, r.Node, "/v1/speech", t, nil)
+	if answer, ok := errors.AsType[*statusError](err); ok && answer.code == http.StatusNotFound {
+		return media.ErrSpeechUnsupported
+	}
+	return err
 }
 
 // Status asks the node itself, even while calls to it are suspended. A refusal is

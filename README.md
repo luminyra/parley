@@ -25,6 +25,8 @@ Parley 是面向业务应用的音视频与会议中台，提供语音通话、�
 
 受管房间走 `parley-rtc.v2`。音频房仅允许麦克风，视频房还允许同时发布摄像头和屏幕画面。成员可分别订阅每条轨道。支持 VP8 双层的摄像头和屏幕默认按接收质量自动切换清晰度，也可逐轨锁定低清或高清。签票、各端 SDK、网络部署与容量限制见[原生多人接入说明](docs/native-meetings.md)，弱网实测条件和恢复指标见[性能与验收记录](docs/performance.md#弱网下的媒体恢复)。
 
+需要会议转写或纪要的应用可以逐场调用 `POST /v1/backend/sessions/{sid}/speech`，由 RTC 节点把每个人说的话分段送到 `PARLEY_RTC_SPEECH_URL`，以 `PARLEY_RTC_SPEECH_KEY` 认证。默认关闭，声音不写磁盘。接口、回调和切分规则见[取音频](docs/managed-meetings.md#取音频)。
+
 ### 双人访客语音
 
 `parley-rtc` 已支持两人用浏览器收发 Opus、个人及全场禁麦、移出和通过业务后端重新取票的断线重连。运行 `./test/native/run.sh` 可复验直连和强制 TURN；手试及原生模式的启动方式见[双人语音说明](docs/native-audio.md)。

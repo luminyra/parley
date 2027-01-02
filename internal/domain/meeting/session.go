@@ -22,7 +22,21 @@ type Session struct {
 	Epoch     int64     `json:"-"` // grows whenever the room moves to another node
 	ReadAt    time.Time `json:"-"` // database time of this read
 	// DefaultCapacity means that the request left the capacity to Parley.
-	DefaultCapacity bool `json:"-"`
+	DefaultCapacity bool   `json:"-"`
+	Speech          Speech `json:"-"`
+}
+
+// Speech is whether the application wants what is said in a managed room. Every
+// request has a revision of its own, so that a late one undoes nothing.
+type Speech struct {
+	On       bool
+	Revision int64
+}
+
+// NeedsSpeech reports whether the node holds an older state than the session,
+// as after it restarted.
+func (s Session) NeedsSpeech(observed Speech) bool {
+	return s.IsManaged() && observed.Revision < s.Speech.Revision && (s.Speech.On || observed.On)
 }
 
 // CreateSessionSpec describes the desired configuration for a new session.
@@ -181,6 +195,7 @@ type JoinIntent struct {
 	Generation  int64
 	Node        string
 	Epoch       int64
+	Speech      Speech
 }
 
 // HostJoinIntent produces the media join intent for an invitation room host.
@@ -227,5 +242,6 @@ func (s Session) MemberJoinIntent(userID, displayName string, generation int64) 
 		Generation:  generation,
 		Microphone:  true,
 		ScreenShare: s.MediaKind == MediaKindVideo,
+		Speech:      s.Speech,
 	}
 }

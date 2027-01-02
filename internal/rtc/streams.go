@@ -28,6 +28,7 @@ const (
 // streamLimit counts the streams of one connection and filters its packets.
 type streamLimit struct {
 	mediaBuffer int
+	levels      bool        // negotiate the audio levels of a microphone
 	exceeded    func()      // called once, on its own goroutine, and closes the connection
 	closed      func() bool // whether it did
 	rtp, rtcp   atomic.Int32
@@ -70,6 +71,10 @@ func (b streamBuffer) Write(p []byte) (int, error) { return b.Buffer.Write(p, ni
 // newPeerConnection creates a connection with a bounded number of streams. A peer
 // that exceeds it loses the connection: stop has to close it, with what belongs to it.
 func (n *Node) newPeerConnection(receivesMedia bool, stop func()) (*webrtc.PeerConnection, error) {
+	return n.connect(newStreamLimit(receivesMedia, stop))
+}
+
+func newStreamLimit(receivesMedia bool, stop func()) *streamLimit {
 	l := &streamLimit{mediaBuffer: unusedBuffer, exceeded: func() {
 		slog.Warn("closing a media connection with too many streams")
 		stop()
@@ -77,7 +82,7 @@ func (n *Node) newPeerConnection(receivesMedia bool, stop func()) (*webrtc.PeerC
 	if receivesMedia {
 		l.mediaBuffer = mediaBuffer
 	}
-	return n.connect(l)
+	return l
 }
 
 func (n *Node) connect(l *streamLimit) (pc *webrtc.PeerConnection, err error) {
@@ -87,7 +92,11 @@ func (n *Node) connect(l *streamLimit) (pc *webrtc.PeerConnection, err error) {
 	if err := l.filter.configure(&settings, n.mux); err != nil {
 		return nil, err
 	}
-	api := webrtc.NewAPI(webrtc.WithSettingEngine(settings), webrtc.WithMediaEngine(n.media), webrtc.WithInterceptorRegistry(n.interceptors))
+	engine, interceptors := n.media, n.interceptors
+	if l.levels {
+		engine, interceptors = n.speech.media, n.speech.interceptors
+	}
+	api := webrtc.NewAPI(webrtc.WithSettingEngine(settings), webrtc.WithMediaEngine(engine), webrtc.WithInterceptorRegistry(interceptors))
 	pc, err = api.NewPeerConnection(webrtc.Configuration{})
 	return pc, err
 }

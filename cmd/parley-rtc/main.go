@@ -29,6 +29,9 @@ func run(ctx context.Context) error {
 	if e = n.SetManagedAdmission(cfg.AdmissionURL, cfg.AdmissionKey); e != nil {
 		return e
 	}
+	if e = n.SetSpeech(cfg.SpeechURL, cfg.SpeechKey); e != nil {
+		return e
+	}
 	n.SetTrustedProxies(cfg.TrustedProxies)
 	app, err := srv.New(srv.Config{ShutdownTimeout: 5 * time.Second})
 	if err != nil {

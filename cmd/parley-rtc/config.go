@@ -20,6 +20,8 @@ type rtcConfig struct {
 	BrowserOrigins string         `env:"RTC_BROWSER_ORIGINS"`
 	AdmissionURL   string         `env:"RTC_ADMISSION_URL"`
 	AdmissionKey   string         `env:"RTC_ADMISSION_KEY" secret:"true"`
+	SpeechURL      string         `env:"RTC_SPEECH_URL"`
+	SpeechKey      string         `env:"RTC_SPEECH_KEY" secret:"true"`
 	TrustedProxies []netip.Prefix `env:"RTC_TRUSTED_PROXIES"`
 	// How long a stopping node waits for its rooms to empty, without taking new ones.
 	DrainWait time.Duration `env:"RTC_DRAIN_WAIT" default:"0s"`

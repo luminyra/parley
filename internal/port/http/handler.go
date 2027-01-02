@@ -54,6 +54,7 @@ func Handler(commands *meetings.Commands, queries meetings.Queries) http.Handler
 	mux.HandleFunc("POST "+base+"/members/mute", serve(h.tenant(h.muteMember)))
 	mux.HandleFunc("POST "+base+"/members/leave", serve(h.tenant(h.disconnectMember(meeting.MemberLeft))))
 	mux.HandleFunc("POST "+base+"/members/remove", serve(h.tenant(h.disconnectMember(meeting.MemberRemoved))))
+	mux.HandleFunc("POST "+base+"/speech", serve(h.tenant(h.speech)))
 	mux.HandleFunc("POST "+base+"/end", serve(h.tenant(func(r *http.Request, app string) (any, error) {
 		return h.commands.EndSession(r.Context(), app, r.PathValue("sid"))
 	})))
@@ -156,6 +157,16 @@ func (h *handler) muteMember(r *http.Request, app string) (any, error) {
 		return nil, err
 	}
 	return h.commands.MuteMember(r.Context(), app, r.PathValue("sid"), uid)
+}
+
+func (h *handler) speech(r *http.Request, app string) (any, error) {
+	var in struct {
+		On *bool `json:"on"`
+	}
+	if err := decodeBody(r, &in); err != nil || in.On == nil {
+		return nil, meeting.ErrInvalidArgument
+	}
+	return h.commands.SetSpeech(r.Context(), app, r.PathValue("sid"), *in.On)
 }
 
 func (h *handler) disconnectMember(state meeting.MemberState) tenantEndpoint {

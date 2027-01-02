@@ -51,7 +51,7 @@ func TestRTCRejectsInvalidUDPRange(t *testing.T) {
 
 func TestRTCStartupErrorsHideSecrets(t *testing.T) {
 	configureRTC(t)
-	for _, key := range []string{"KEY", "ADMISSION_KEY", "PUBLIC_URL", "BROWSER_ORIGINS"} {
+	for _, key := range []string{"KEY", "ADMISSION_KEY", "SPEECH_URL", "SPEECH_KEY", "PUBLIC_URL", "BROWSER_ORIGINS"} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv("PARLEY_RTC_"+key, "private-value")
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)

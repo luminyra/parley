@@ -34,6 +34,8 @@ func httpStatus(err *meeting.Error) int {
 		return http.StatusTooManyRequests
 	case meeting.ErrNoCapacity, meeting.ErrMediaUnavailable, meeting.ErrIdentityUnavailable, meeting.ErrDirectoryUnavailable:
 		return http.StatusServiceUnavailable
+	case meeting.ErrSpeechUnsupported:
+		return http.StatusNotImplemented
 	default:
 		return http.StatusInternalServerError
 	}
