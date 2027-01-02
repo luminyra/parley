@@ -41,6 +41,14 @@ func httpStatus(err *meeting.Error) int {
 	}
 }
 
+// statusOf returns the HTTP status and the code that answer err.
+func statusOf(err error) (int, string) {
+	if domErr, ok := errors.AsType[*meeting.Error](err); ok {
+		return httpStatus(domErr), domErr.Code
+	}
+	return http.StatusInternalServerError, "PARLEY_INTERNAL"
+}
+
 func serve(f endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -51,12 +59,8 @@ func serve(f endpoint) http.HandlerFunc {
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
 		result, err := f(r)
 		if err != nil {
-			status := http.StatusInternalServerError
-			code := "PARLEY_INTERNAL"
-			if domErr, ok := errors.AsType[*meeting.Error](err); ok {
-				status = httpStatus(domErr)
-				code = domErr.Code
-			} else {
+			status, code := statusOf(err)
+			if status == http.StatusInternalServerError {
 				slog.Error("request failed", "route", r.Pattern, "type", "internal error")
 			}
 			w.WriteHeader(status)

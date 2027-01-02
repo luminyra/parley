@@ -47,6 +47,8 @@ type Service struct {
 	// RTCNodeCapacity overrides the seats that rooms can reserve on each node.
 	// Zero uses the limit reported by the node.
 	RTCNodeCapacity int
+	// Version is Parley's own, which MCP clients are told.
+	Version string
 }
 
 func (s Service) store() *persistence.Store {
@@ -88,11 +90,14 @@ func (s Service) Handler() http.Handler {
 	return porthttp.Handler(s.commands(nil), s.queries())
 }
 
+// MCPPath is where AdminHandler serves its API as MCP tools.
+const MCPPath = porthttp.MCPPath
+
 // AdminHandler exposes the Ward-authenticated operator HTTP API for the
-// explicitly delegated tenants.
+// explicitly delegated tenants, and the same as MCP tools at MCPPath.
 func (s Service) AdminHandler(issuer, audience string, apps []string) (http.Handler, error) {
 	dir := directory.NewWardClient(issuer)
-	return porthttp.AdminHandler(s.commands(dir), s.queries(), issuer, audience, apps)
+	return porthttp.AdminHandler(s.commands(dir), s.queries(), issuer, audience, apps, s.Version)
 }
 
 // RegisterBackend registers the tenant-authenticated gRPC BackendService.

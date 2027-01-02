@@ -107,6 +107,9 @@ type SettingsChange struct {
 	NewMaxParticipants int       `json:"newMaxParticipants"`
 	OldMaxInvitations  int       `json:"oldMaxInvitations"`
 	NewMaxInvitations  int       `json:"newMaxInvitations"`
+	// Via is the MCP client through which an AI made the change for the
+	// operator. It is empty for a change made in the console.
+	Via string `json:"via"`
 }
 
 type SettingsPage struct {

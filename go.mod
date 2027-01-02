@@ -9,6 +9,7 @@ require (
 	github.com/luminyra/cask/casktest v0.1.0
 	github.com/luminyra/cask/postgres v0.2.0
 	github.com/luminyra/conf v0.7.0
+	github.com/luminyra/dock v0.3.2-0.20270102154130-1453c1c01ab1
 	github.com/luminyra/parley/api v0.1.0
 	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/seal v0.11.0

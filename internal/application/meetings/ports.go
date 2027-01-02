@@ -60,8 +60,9 @@ type Store interface {
 	InsertApp(ctx context.Context, appID string, keyHash []byte) (inserted bool, err error)
 	LockApp(ctx context.Context, appID string) (meeting.AppLimits, error)
 	AppSettings(ctx context.Context, appID string) (meeting.AppSettings, error)
-	// SaveAppSettings stores next and records that actor changed old to it.
-	SaveAppSettings(ctx context.Context, appID, actor string, old, next meeting.AppSettings) error
+	// SaveAppSettings stores next and records that actor changed old to it, and
+	// via which MCP client, if any.
+	SaveAppSettings(ctx context.Context, appID, actor, via string, old, next meeting.AppSettings) error
 	FindSessionByRequest(ctx context.Context, appID, requestID string) (meeting.Session, bool, error)
 	CountOpenSessions(ctx context.Context, appID string) (int, error)
 	InsertSession(ctx context.Context, appID string, spec meeting.CreateSessionSpec, node string) (meeting.Session, error)

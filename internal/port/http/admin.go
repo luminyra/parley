@@ -2,6 +2,7 @@ package http
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -13,9 +14,10 @@ import (
 )
 
 // AdminHandler exposes the Ward-authenticated operator HTTP API restricted to
-// explicitly delegated tenants. Enrollment additionally requires parley_enroll,
-// and changing settings parley_settings.
-func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer, audience string, apps []string) (http.Handler, error) {
+// explicitly delegated tenants, and the same as tools for an AI at MCPPath.
+// Enrollment additionally requires parley_enroll, and changing settings
+// parley_settings. MCP clients are told version.
+func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer, audience string, apps []string, version string) (http.Handler, error) {
 	if issuer == "" || audience == "" || len(apps) == 0 {
 		return nil, errors.New("Parley admin requires a Ward issuer, audience and at least one tenant")
 	}
@@ -23,36 +25,67 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 	if err != nil {
 		return nil, err
 	}
-
-	operator := func(f endpoint) http.HandlerFunc {
-		return serve(func(r *http.Request) (any, error) {
-			ctx, err := verifier.AuthenticateRequest(r)
-			if errors.Is(err, seal.ErrKeysUnavailable) {
-				return nil, meeting.ErrIdentityUnavailable
-			}
-			if err != nil {
-				return nil, meeting.ErrUnauthenticated
-			}
-			id, ok := ward.UserFromContext(ctx)
-			if !ok || id.AppID != audience || !id.HasRole("parley_admin") {
-				return nil, meeting.ErrForbidden
-			}
-			return f(r.WithContext(ctx))
-		})
-	}
-
-	delegated := func(f tenantEndpoint) http.HandlerFunc {
-		return operator(func(r *http.Request) (any, error) {
-			app := r.URL.Query().Get("app_id")
-			if len(r.URL.Query()["app_id"]) != 1 || !slices.Contains(apps, app) {
-				return nil, meeting.ErrForbidden
-			}
-			return f(r, app)
-		})
-	}
-
+	a := &adminAPI{commands: commands, queries: queries, verifier: verifier, audience: audience, apps: apps}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/admin/operator", operator(func(r *http.Request) (any, error) {
+	a.routes(mux.HandleFunc)
+	tools, err := newMCP(mux, version)
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle(MCPPath, tools)
+	return mux, nil
+}
+
+type adminAPI struct {
+	commands *meetings.Commands
+	queries  meetings.Queries
+	verifier *ward.Verifier
+	audience string
+	apps     []string
+}
+
+// operator lets operators through, and logs the changes that they make: most
+// have no other record of who made them.
+func (a *adminAPI) operator(f endpoint) http.HandlerFunc {
+	return serve(func(r *http.Request) (any, error) {
+		ctx, err := a.verifier.AuthenticateRequest(r)
+		if errors.Is(err, seal.ErrKeysUnavailable) {
+			return nil, meeting.ErrIdentityUnavailable
+		}
+		if err != nil {
+			return nil, meeting.ErrUnauthenticated
+		}
+		id, ok := ward.UserFromContext(ctx)
+		if !ok || id.AppID != a.audience || !id.HasRole("parley_admin") {
+			return nil, meeting.ErrForbidden
+		}
+		result, err := f(r.WithContext(ctx))
+		if r.Method != http.MethodGet {
+			outcome := "success"
+			if err != nil {
+				_, outcome = statusOf(err)
+			}
+			slog.Info("operator change", "route", r.Pattern, "operator", id.UserID, "outcome", outcome, "via", via(r))
+		}
+		return result, err
+	})
+}
+
+func (a *adminAPI) delegated(f tenantEndpoint) http.HandlerFunc {
+	return a.operator(func(r *http.Request) (any, error) {
+		app := r.URL.Query().Get("app_id")
+		if len(r.URL.Query()["app_id"]) != 1 || !slices.Contains(a.apps, app) {
+			return nil, meeting.ErrForbidden
+		}
+		return f(r, app)
+	})
+}
+
+// routes names every route of the API.
+func (a *adminAPI) routes(handle func(pattern string, h func(http.ResponseWriter, *http.Request))) {
+	commands, queries, apps := a.commands, a.queries, a.apps
+	operator, delegated := a.operator, a.delegated
+	handle("GET /v1/admin/operator", operator(func(r *http.Request) (any, error) {
 		ids, err := queries.ListOperatorApps(r.Context(), apps)
 		if err != nil {
 			return nil, err
@@ -66,7 +99,7 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 		return map[string]any{"apps": ids}, nil
 	}))
 
-	mux.HandleFunc("GET /v1/admin/enrollments", delegated(func(r *http.Request, app string) (any, error) {
+	handle("GET /v1/admin/enrollments", delegated(func(r *http.Request, app string) (any, error) {
 		enabled, err := queries.AppEnrolled(r.Context(), app)
 		if err != nil {
 			return nil, err
@@ -74,7 +107,7 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 		return map[string]bool{"enabled": enabled, "can_enroll": canEnroll(r)}, nil
 	}))
 
-	mux.HandleFunc("POST /v1/admin/enrollments", operator(func(r *http.Request) (any, error) {
+	handle("POST /v1/admin/enrollments", operator(func(r *http.Request) (any, error) {
 		if !canEnroll(r) {
 			return nil, meeting.ErrForbidden
 		}
@@ -97,11 +130,11 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 		return map[string]any{"enabled": true, "backend_key": key}, nil
 	}))
 
-	mux.HandleFunc("GET /v1/admin/overview", delegated(func(r *http.Request, app string) (any, error) {
+	handle("GET /v1/admin/overview", delegated(func(r *http.Request, app string) (any, error) {
 		return queries.AdminOverview(r.Context(), app)
 	}))
 
-	mux.HandleFunc("GET /v1/admin/settings", delegated(func(r *http.Request, app string) (any, error) {
+	handle("GET /v1/admin/settings", delegated(func(r *http.Request, app string) (any, error) {
 		page, err := queries.AdminSettings(r.Context(), app)
 		if err != nil {
 			return nil, err
@@ -112,7 +145,7 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 		}{page, canChangeSettings(r)}, nil
 	}))
 
-	mux.HandleFunc("POST /v1/admin/settings", delegated(func(r *http.Request, app string) (any, error) {
+	handle("POST /v1/admin/settings", delegated(func(r *http.Request, app string) (any, error) {
 		if !canChangeSettings(r) {
 			return nil, meeting.ErrForbidden
 		}
@@ -121,7 +154,7 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 			return nil, err
 		}
 		operator, _ := ward.UserFromContext(r.Context())
-		return commands.UpdateSettings(r.Context(), meetings.UpdateSettingsCmd{AppID: app, Actor: operator.UserID, Settings: in})
+		return commands.UpdateSettings(r.Context(), meetings.UpdateSettingsCmd{AppID: app, Actor: operator.UserID, Via: via(r), Settings: in})
 	}))
 
 	adminSessions := func(r *http.Request, app string) (any, error) {
@@ -135,10 +168,10 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 			WardUserID: r.PathValue("user"),
 		})
 	}
-	mux.HandleFunc("GET /v1/admin/sessions", delegated(adminSessions))
-	mux.HandleFunc("GET /v1/admin/users/{user}/sessions", delegated(adminSessions))
+	handle("GET /v1/admin/sessions", delegated(adminSessions))
+	handle("GET /v1/admin/users/{user}/sessions", delegated(adminSessions))
 
-	mux.HandleFunc("GET /v1/admin/sessions/{sid}/people", delegated(func(r *http.Request, app string) (any, error) {
+	handle("GET /v1/admin/sessions/{sid}/people", delegated(func(r *http.Request, app string) (any, error) {
 		offset := 0
 		if raw := r.URL.Query().Get("offset"); raw != "" {
 			n, err := strconv.Atoi(raw)
@@ -181,14 +214,12 @@ func AdminHandler(commands *meetings.Commands, queries meetings.Queries, issuer,
 			AuthHeader: r.Header.Get("Authorization"),
 		})
 	}
-	mux.HandleFunc("POST /v1/admin/sessions/{sid}/user-links", delegated(changeUserLink))
-	mux.HandleFunc("DELETE /v1/admin/sessions/{sid}/user-links", delegated(changeUserLink))
+	handle("POST /v1/admin/sessions/{sid}/user-links", delegated(changeUserLink))
+	handle("DELETE /v1/admin/sessions/{sid}/user-links", delegated(changeUserLink))
 
-	mux.HandleFunc("GET /v1/admin/sessions/{sid}/presence", delegated(func(r *http.Request, app string) (any, error) {
+	handle("GET /v1/admin/sessions/{sid}/presence", delegated(func(r *http.Request, app string) (any, error) {
 		return queries.AdminPresence(r.Context(), app, r.PathValue("sid"))
 	}))
-
-	return mux, nil
 }
 
 func canEnroll(r *http.Request) bool {

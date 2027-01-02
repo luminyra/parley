@@ -91,7 +91,7 @@ func (f *fakeStore) AppSettings(_ context.Context, appID string) (meeting.AppSet
 	}
 	return s, nil
 }
-func (f *fakeStore) SaveAppSettings(_ context.Context, appID, actor string, old, next meeting.AppSettings) error {
+func (f *fakeStore) SaveAppSettings(_ context.Context, appID, actor, _ string, old, next meeting.AppSettings) error {
 	f.settings[appID] = next
 	f.changes = append(f.changes, meeting.SettingsChange{
 		Revision: next.Revision, Actor: actor, OldParticipants: old.MaxParticipants, NewParticipants: next.MaxParticipants,

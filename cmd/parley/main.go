@@ -32,7 +32,7 @@ func run(ctx context.Context, cmd []string) error {
 		return errors.New("invalid database configuration")
 	}
 	defer pool.Close()
-	s := meeting.Service{DB: pool}
+	s := meeting.Service{DB: pool, Version: srv.Version()}
 	switch cmd[0] {
 	case "migrate":
 		return s.Migrate(ctx)
@@ -65,6 +65,7 @@ func run(ctx context.Context, cmd []string) error {
 			return errors.New("invalid Parley admin configuration")
 		}
 		mux.Handle("/v1/admin/", admin)
+		mux.Handle(meeting.MCPPath, admin)
 	}
 	mux.Handle("/", s.Handler())
 	if e = pool.Ping(ctx); e != nil {

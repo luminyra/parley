@@ -129,6 +129,14 @@ go run ./cmd/parley serve                # 默认业务监听为回环 8080
 | `POST / DELETE /v1/admin/sessions/{sid}/user-links?app_id=ID` | 以 `{"identity":"业务身份","userId":"Ward UUID"}` 建立或解除关联，禁止覆盖已有归属。 |
 | `GET /v1/admin/users/{user}/sessions?app_id=ID` | 用户档案中的关联房间，支持与应用房间列表相同的筛选和分页。 |
 
+保存设置、开通应用和修改关联均在日志中记录操作人、接口和结果，不含参数。
+
+### 用 AI 操作（MCP）
+
+启用管理接口后，同一监听地址的 `/console/mcp` 以 MCP（Streamable HTTP）工具的形式提供上述全部接口，如 `list_sessions`、`update_settings`，供 [Deck](https://github.com/luminyra/deck) 的 MCP 入口使用。调用时使用运营人员自己的 Ward 令牌，在进程内交给同一个处理器，因此角色、委派范围和版本检查与 Deck 完全相同。变更直接生效，没有额外确认。
+
+经 AI 所做的设置修改在 `changes` 中多一个 `via`，内容为 `mcp` 加客户端名，日志中的 `via` 相同。操作人仍是运营人员本人。
+
 ### 从 Deck 开通应用
 
 1. 在 Parley 部署的 `PARLEY_ADMIN_TENANTS` 中加入目标 Ward 应用 ID，保留已有委派并重启服务。该列表决定哪些应用可由运营账号查看或开通。

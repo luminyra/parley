@@ -11,6 +11,7 @@ import (
 type UpdateSettingsCmd struct {
 	AppID    string
 	Actor    string // Ward user ID of the operator
+	Via      string // the MCP client that the operator used, if any
 	Settings meeting.AppSettings
 }
 
@@ -38,7 +39,7 @@ func (h updateSettingsHandler) Handle(ctx context.Context, in UpdateSettingsCmd)
 			return nil
 		}
 		out.Revision++
-		return h.c.Store.SaveAppSettings(ctx, in.AppID, in.Actor, app.AppSettings, out)
+		return h.c.Store.SaveAppSettings(ctx, in.AppID, in.Actor, in.Via, app.AppSettings, out)
 	})
 	if err != nil {
 		return meeting.AppSettings{}, err
