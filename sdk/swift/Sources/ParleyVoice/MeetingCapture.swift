@@ -44,6 +44,8 @@ private final class ScreenFrames: @unchecked Sendable {
 
 @MainActor final class MeetingCapture {
     private var camera: RTCCameraVideoCapturer?
+    private var cameraRunning = false
+    private var cameraWatch: [any NSObjectProtocol] = []
     private var frames: ScreenFrames?
     private var broadcast: MeetingBroadcastReceiver?
     private var stopped = false
@@ -52,7 +54,16 @@ private final class ScreenFrames: @unchecked Sendable {
     private var recording = false
     private var recordingWatch: Task<Void, Never>?
 
-    func startCamera(_ source: RTCVideoSource) async throws {
+    /// 采集开始后才可能为 true。系统收回支持时，会话的开关会自己变回 false。
+    var cameraWorksInBackground: Bool {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        cameraRunning && camera?.captureSession.isMultitaskingCameraAccessEnabled == true
+        #else
+        false
+        #endif
+    }
+
+    func startCamera(_ source: RTCVideoSource, interrupted: @escaping @MainActor @Sendable (Bool) -> Void) async throws {
         try Task.checkCancellation()
         guard !stopped else { throw CancellationError() }
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw MeetingError.permissionDenied }
@@ -70,12 +81,28 @@ private final class ScreenFrames: @unchecked Sendable {
         let fps = max(1, Int(min(range.maxFrameRate, max(24, range.minFrameRate))))
         let camera = RTCCameraVideoCapturer(delegate: source)
         self.camera = camera
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        // 只能在会话运行前设置。宿主的 UIBackgroundModes 含 voip 时系统才支持。
+        if camera.captureSession.isMultitaskingCameraAccessSupported { camera.captureSession.isMultitaskingCameraAccessEnabled = true }
+        #endif
+        watchCamera(camera.captureSession, interrupted: interrupted)
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
             camera.startCapture(with: device, format: format, fps: fps) { @Sendable error in
                 if let error { done.resume(throwing: error) } else { done.resume() }
             }
         }
         if stopped { await camera.stopCapture(); throw CancellationError() }
+        cameraRunning = true
+    }
+
+    /// 只转告宿主。中断结束后系统会自己恢复会话，WebRTC 的采集器也不会因中断停止。
+    func watchCamera(_ session: AVCaptureSession, interrupted: @escaping @MainActor @Sendable (Bool) -> Void) {
+        for (name, value) in [(AVCaptureSession.wasInterruptedNotification, true), (AVCaptureSession.interruptionEndedNotification, false)] {
+            cameraWatch.append(NotificationCenter.default.addObserver(forName: name, object: session, queue: nil) { [weak self] _ in
+                // 主队列保证先后顺序。停止后丢弃已排队的通知。
+                DispatchQueue.main.async { if let self, !self.stopped { interrupted(value) } }
+            })
+        }
     }
 
     func usesReceiver(_ receiver: MeetingBroadcastReceiver?) -> Bool { broadcast === receiver }
@@ -142,7 +169,8 @@ private final class ScreenFrames: @unchecked Sendable {
         stopped = true
         frames?.close(); frames = nil
         broadcast?.stop(); broadcast = nil
-        camera?.stopCapture(); camera = nil
+        cameraWatch.forEach(NotificationCenter.default.removeObserver); cameraWatch = []
+        camera?.stopCapture(); camera = nil; cameraRunning = false
         stopRecorder()
     }
 }

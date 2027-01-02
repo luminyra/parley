@@ -17,6 +17,12 @@ import Foundation
     /// id 为远端轨 ID 或本地 source。本次协商失败不影响其它轨。
     public var onTrackError: (String, String) -> Void = { _, _ in }
     public var onEnded: (String) -> Void = { _ in }
+    /// 系统中断本地摄像头时为 true，中断结束为 false。轨仍保持发布，是否撤销由宿主决定。
+    public var onCameraInterrupted: (Bool) -> Void = { _ in }
+    /// 本地摄像头已开始采集，并且系统允许它在多任务时继续使用。没有摄像头时为 false。
+    public var cameraWorksInBackground: Bool {
+        pipes.values.contains { $0.remoteID == nil && $0.source == .camera && $0.capture.cameraWorksInBackground }
+    }
     /// 仅在变化时通知。停顿约 0.7 秒才算说完；关麦、断线和离会立即移除。
     public var onSpeaking: (Set<String>) -> Void = { _ in } { didSet { wantsSpeaking = true; listenToSpeakers() } }
 
@@ -221,6 +227,9 @@ import Foundation
         let captureStopped: @MainActor @Sendable () -> Void = { [weak self, weak pipe] in
             if let pipe { self?.fail(pipe, "capture_stopped") }
         }
+        let cameraInterrupted: @MainActor @Sendable (Bool) -> Void = { [weak self, weak pipe] interrupted in
+            if let self, let pipe, pipes[pipe.id] === pipe { onCameraInterrupted(interrupted) }
+        }
         if let broadcast {
             do {
                 let video = factory.videoSource(forScreenCast: true)
@@ -242,7 +251,7 @@ import Foundation
                 case .camera, .screen:
                     if pipe.local != nil { break }
                     let video = factory.videoSource(forScreenCast: source == .screen)
-                    if source == .camera { try await pipe.capture.startCamera(video) }
+                    if source == .camera { try await pipe.capture.startCamera(video, interrupted: cameraInterrupted) }
                     else { try await pipe.capture.startScreen(video, failed: captureStopped) }
                     guard pipes[pipe.id] === pipe else { return }
                     pipe.local = factory.videoTrack(with: video, trackId: pipe.id)
